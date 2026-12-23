@@ -191,6 +191,60 @@ function ansichtFormular(id) {
 
 /* ---------- Statistik ---------- */
 
+const zeitraum = { jahr: null, monat: null }; // gewählte Rekord-Zeiträume
+
+function rekordTabelle(eng) {
+  const l = stand.laeufe;
+  const jahre = [...new Set(l.map((x) => x.datum.slice(0, 4)))];
+  const monate = [...new Set(l.map((x) => x.datum.slice(0, 7)))];
+  if (!jahre.includes(zeitraum.jahr)) zeitraum.jahr = jahre[0]; // Läufe sind absteigend sortiert
+  if (!monate.includes(zeitraum.monat)) zeitraum.monat = monate[0];
+  const monatKurz = (m) => ausIso(m + '-01').toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3) + ' ' + m.slice(2, 4);
+  const huelle = el('div');
+
+  const zeichneTabelle = () => {
+    const spalten = [l, l.filter((x) => x.datum.startsWith(zeitraum.jahr)), l.filter((x) => x.datum.startsWith(zeitraum.monat))];
+    const werte = spalten.map(st.rekorde);
+    const wahl = (name, feldName, liste, text) => el('select', { 'aria-label': name, onchange: (e) => { zeitraum[feldName] = e.target.value; zeichneTabelle(); } },
+      liste.map((x) => el('option', { value: x, selected: x === zeitraum[feldName] }, text(x))));
+    const zelle = (lauf, text) => el('td', null, lauf ? el('a', { href: '#/lauf/' + lauf.id }, el('b', null, text), el('small', null, datumKurz(lauf.datum))) : '–');
+    const laengster = (liste) => liste.reduce((a, b) => (b.distanz > a.distanz ? b : a));
+    huelle.replaceChildren(el('table', { class: 'tabelle rekorde' },
+      el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Strecke'), el('th', { scope: 'col' }, 'Gesamt'),
+        el('th', { scope: 'col' }, wahl('Jahr', 'jahr', jahre, String)), el('th', { scope: 'col' }, wahl('Monat', 'monat', monate, monatKurz)))),
+      el('tbody', null, werte[0].map((s, i) => s.best && el('tr', null, el('th', { scope: 'row' }, eng && s.kurz || s.name),
+        werte.map((w) => zelle(w[i].best?.lauf, w[i].best && (w[i].best.berechnet ? '≈' : '') + dauer(w[i].best.zeit))))),
+      el('tr', null, el('th', { scope: 'row' }, 'Längster'), spalten.map((x) => zelle(laengster(x), km(laengster(x).distanz) + ' km'))))),
+    el('p', { class: 'hinweis umbruch' }, '≈ aus dem Durchschnittstempo eines längeren Laufs berechnet.'));
+  };
+  zeichneTabelle();
+  return huelle;
+}
+
+let sortierung = 'neu';
+
+function ansichtStrecke(wert) {
+  const s = st.STRECKEN.find((x) => String(x.meter) === wert) || st.STRECKEN[0];
+  const laeufe = stand.laeufe.filter((l) => st.streckeVon(l) === s.meter).map((l) => ({ l, z: st.zeitUeber(l, s.meter) }));
+  const nachTempo = laeufe.filter((x) => x.z).sort((a, b) => a.z.zeit - b.z.zeit);
+  const liste = sortierung === 'neu' ? laeufe : [...nachTempo, ...laeufe.filter((x) => !x.z)];
+  const naechste = st.STRECKEN[st.STRECKEN.indexOf(s) + 1];
+  const zeit = (z) => (z ? (z.berechnet ? '≈' : '') + dauer(z.zeit) : '–');
+  const knopf = (name, text) => el('button', { 'aria-pressed': String(sortierung === name), onclick: () => { sortierung = name; zeichne(false); } }, text);
+  return [zurueck('#/statistik', 'Statistik'), el('h1', null, 'Läufe nach Strecke'),
+    el('nav', { class: 'auswahl', 'aria-label': 'Strecke' }, st.STRECKEN.map((x) => el('a', { href: '#/strecke/' + x.meter, 'aria-current': x === s && 'true' }, x.name))),
+    el('p', { class: 'hinweis' }, naechste ? `Alle Läufe ab ${km(s.meter, s.meter % 1000 ? 1 : 0)} und unter ${km(naechste.meter, naechste.meter % 1000 ? 1 : 0)} km` : 'Alle Läufe ab 42,195 km'),
+    !laeufe.length ? el('p', { class: 'leer' }, 'Hier gibt es noch keinen Lauf.') : [
+      el('div', { class: 'kacheln' }, kachel('Läufe', String(laeufe.length)), kachel('Bestzeit', zeit(nachTempo[0]?.z)),
+        kachel('Zusammen', einheit(km(st.summe(laeufe.map((x) => x.l)).distanz), 'km'))),
+      el('div', { class: 'auswahl', role: 'group', 'aria-label': 'Sortierung' }, knopf('neu', 'Neueste zuerst'), knopf('schnell', 'Schnellste zuerst')),
+      el('ul', { class: 'liste' }, liste.map(({ l, z }) => el('li', null, el('a', { class: 'lauf strecke', href: '#/lauf/' + l.id },
+        el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
+        el('span', { class: 'weite' }, zeit(z)),
+        el('span', { class: 'werte' }, km(l.distanz, 2) + ' km', l.dauer && ` in ${dauer(l.dauer)}`, el('span', null, l.dauer ? `${pace(tempo(l))} /km` : 'Gesamtzeit nicht notiert')))))),
+      el('p', { class: 'hinweis' }, `Groß steht die Zeit über ${s.name}. ≈ heißt: aus dem Durchschnittstempo des ganzen Laufs berechnet.`)]];
+}
+
 function ansichtStatistik(_, masse = {}) {
   const l = stand.laeufe;
   if (!l.length) return [el('h1', null, 'Statistik'), el('p', { class: 'leer' }, 'Sobald Läufe da sind, stehen hier Kilometer und Bestzeiten.')];
@@ -202,7 +256,6 @@ function ansichtStatistik(_, masse = {}) {
   const laengster = l.reduce((a, b) => (b.distanz > a.distanz ? b : a));
   const eng = masse.breite < 340;
   const jede = masse.breite < 230 ? 4 : 3;
-  const best = st.bestzeiten(l).filter((b) => b.best);
   return [el('h1', null, 'Statistik'),
     el('p', { class: 'gross' }, einheit(km(gesamt.distanz, 0), 'km insgesamt')),
     el('div', { class: 'kacheln' }, kachel('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
@@ -214,11 +267,11 @@ function ansichtStatistik(_, masse = {}) {
     saeulen({ ...masse, titel: 'Kilometer pro Monat', werte: m.map((x) => x.distanz / 1000), beschriftung: (i) => (eng && i % 2 === 0 ? '' : monat(m[i].ab)),
       ablesen: (i) => [km(m[i].distanz) + ' km', `${monatJahr(m[i].ab)}, ${laeufeText(m[i].anzahl)}`],
       tabelle: (i) => [monatJahr(m[i].ab), km(m[i].distanz) + ' km', laeufeText(m[i].anzahl)] }),
-    best.length > 0 && [el('h2', null, 'Bestzeiten'), el('table', { class: 'tabelle' },
-      el('thead', null, el('tr', null, ['Strecke', 'Zeit', 'Pace', 'Datum'].map((t) => el('th', { scope: 'col' }, t)))),
-      el('tbody', null, best.map((b) => el('tr', null, el('th', { scope: 'row' }, b.name), el('td', null, dauer(b.best.zeit), b.best.ganz && '*'),
-        el('td', null, pace(b.best.ganz ? tempo(b.best.lauf) : b.best.zeit / (b.meter / 1000))), el('td', null, el('a', { href: '#/lauf/' + b.best.lauf.id }, eng ? datumKurz(b.best.lauf.datum) : datum(b.best.lauf.datum))))))),
-    best.some((b) => b.best.ganz) && el('p', { class: 'hinweis' }, '* Zeit des ganzen Laufs, der bis zu 5 % länger war. Ohne Garmin-Aufzeichnung kennt die App keine Teilstrecken.')],
+    el('h2', null, 'Bestzeiten'), rekordTabelle(eng),
+    el('h2', null, 'Läufe nach Strecke'), el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
+      const n = l.filter((x) => st.streckeVon(x) === s.meter).length;
+      return el('a', { class: 'kachel', href: '#/strecke/' + s.meter, 'aria-label': `${s.name}: ${laeufeText(n)}` }, el('span', null, s.name), el('b', null, String(n), ' ›'));
+    })),
     el('h2', null, 'Jahre'), el('table', { class: 'tabelle' },
       el('thead', null, el('tr', null, ['Jahr', 'km', 'Läufe', 'Zeit'].map((t) => el('th', { scope: 'col' }, t)))),
       el('tbody', null, st.jahre(l).map((j) => el('tr', null, el('th', { scope: 'row' }, j.jahr), el('td', null, km(j.distanz)), el('td', null, String(j.anzahl)), el('td', null, dauer(j.dauer))))))];
@@ -420,7 +473,7 @@ function ansichtUebersicht() {
 
 const ANSICHTEN = {
   laeufe: [ansichtLaeufe, 'laeufe'], lauf: [ansichtLauf, 'laeufe'], neu: [() => ansichtFormular(), 'laeufe'], bearbeiten: [ansichtFormular, 'laeufe'],
-  statistik: [ansichtStatistik, 'statistik'], schuhe: [ansichtSchuhe, 'schuhe'], schuh: [ansichtSchuhFormular, 'schuhe'],
+  statistik: [ansichtStatistik, 'statistik'], strecke: [ansichtStrecke, 'statistik'], schuhe: [ansichtSchuhe, 'schuhe'], schuh: [ansichtSchuhFormular, 'schuhe'],
   daten: [ansichtDaten, 'daten'], pruefen: [ansichtPruefen, 'daten']
 };
 

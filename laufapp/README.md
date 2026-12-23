@@ -39,6 +39,13 @@ Unter „Daten“ nimmt die App:
 Doppelte Läufe erkennt die App an Datum, Distanz und Zeit. Kommt eine Garmin-Datei zu einem
 schon notierten Lauf, ergänzt sie ihn; Schuh und Notiz bleiben.
 
+## Bestzeiten und Strecken
+
+Ein Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km, 10 bis unter 15 km
+als 10 km und so weiter. Gibt es keine gemessene Teilzeit, berechnet die App die Zeit aus dem
+Durchschnittstempo und kennzeichnet sie mit ≈. Gemessene Teilzeiten aus Garmin-Dateien zählen
+auch dann als Rekord, wenn der ganze Lauf länger war.
+
 ## Automatischer Abgleich
 
 Den gibt es noch nicht. Die Strava-API setzt seit Juni 2026 ein Strava-Abo voraus, Garmins eigene

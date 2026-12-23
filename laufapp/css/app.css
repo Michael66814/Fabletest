@@ -126,6 +126,16 @@ dialog { border: 1px solid var(--linie); border-radius: 16px; background: var(--
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 @media (prefers-reduced-motion: reduce) { #meldung { transition: none; } }
 
+.rekorde td a { display: block; text-decoration: none; }
+.rekorde td b { display: block; font-weight: 650; white-space: nowrap; }
+.rekorde td small { font-size: .8em; font-weight: 400; }
+.rekorde select { width: auto; min-height: 36px; padding: 4px 6px; font-size: .85rem; }
+.strecken .kachel { flex: 1 1 30%; }
+.auswahl { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.auswahl > * { min-height: 40px; padding: 8px 14px; border: 1px solid var(--linie); border-radius: 20px; background: var(--flaeche); color: var(--text); font: inherit; font-size: .9rem; text-decoration: none; cursor: pointer; }
+.auswahl > [aria-current], .auswahl > [aria-pressed=true] { background: var(--text); border-color: var(--text); color: var(--grund); }
+.lauf.strecke { grid-template-columns: 48px minmax(92px, auto) 1fr; }
+
 /* Querformat: Menü links, Läufe, Statistik und Schuhe nebeneinander (Bedingung auch in app.js) */
 .nur-quer { display: none !important; }
 @media (orientation: landscape) and (min-width: 640px) {
@@ -167,6 +177,12 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .spalte table { font-size: .8rem; }
   .spalte th, .spalte td { padding: 6px 2px; white-space: nowrap; }
 
+  .spalte .rekorde { table-layout: fixed; font-size: .74rem; }
+  .spalte .rekorde th:first-child { width: 25%; }
+  .spalte .rekorde select { appearance: none; width: calc(100% - 2px); min-height: 32px; padding: 2px 9px 2px 3px; font-size: .7rem; background: linear-gradient(45deg, transparent 50%, var(--leise) 50%) right 6px center / 4px 4px no-repeat, linear-gradient(-45deg, transparent 50%, var(--leise) 50%) right 2px center / 4px 4px no-repeat, var(--flaeche); }
+  .spalte .strecken .kachel { flex-basis: 30%; }
+  .spalte .hinweis.umbruch { margin-top: 6px; }
+
   .spalte .schuh { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; padding: 8px 12px; margin-bottom: 8px; }
   .spalte .schuh .kopf { display: contents; }
   .spalte .schuh h2 { grid-area: 1 / 1; margin: 0; }
@@ -184,6 +200,8 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .spalte .werte { font-size: .7rem; }
   .spalte table { font-size: .66rem; }
   .spalte th, .spalte td { padding-inline: 1px; }
+  .spalte .rekorde { font-size: .66rem; }
+  .spalte .rekorde select { padding-left: 1px; font-size: .61rem; border-radius: 6px; }
   .spalte .schuh { padding: 7px 9px; column-gap: 6px; }
   .spalte .schuh h2 { font-size: .85rem; }
   .spalte .schuh .gross { font-size: 1.1rem; }

@@ -1,8 +1,9 @@
 /* Reine Rechenfunktionen, ohne Oberfläche und Datenbank. */
 import { alsIso, ausIso, tempo } from './format.js';
 
-export const BESTZEITEN = [
-  [1000, '1 km'], [5000, '5 km'], [10000, '10 km'], [21097.5, 'Halbmarathon'], [42195, 'Marathon']
+export const STRECKEN = [
+  { meter: 5000, name: '5 km' }, { meter: 10000, name: '10 km' }, { meter: 15000, name: '15 km' },
+  { meter: 21097.5, name: 'Halbmarathon', kurz: 'Halb-M.' }, { meter: 30000, name: '30 km' }, { meter: 42195, name: 'Marathon' }
 ];
 
 export const nachZeit = (a, b) => (b.datum + (b.zeit || '')).localeCompare(a.datum + (a.zeit || ''));
@@ -82,26 +83,34 @@ export function schnellste(spur, ziel) {
 
 export function bestwerteAus(spur) {
   const b = {};
-  for (const [m] of BESTZEITEN) {
+  for (const m of [1000, ...STRECKEN.map((x) => x.meter)]) {
     const s = schnellste(spur, m);
     if (s) b[m] = Math.round(s);
   }
   return b;
 }
 
-/* Läufe ohne Aufzeichnung zählen nur, wenn der ganze Lauf etwa die Distanz hatte. */
-export function bestzeiten(laeufe) {
-  return BESTZEITEN.map(([m, name]) => {
+/* Jeder Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km und so weiter. */
+export const streckeVon = (l) => STRECKEN.findLast((s) => l.distanz >= s.meter)?.meter || null;
+
+/* Zeit eines Laufs über eine Strecke. Gemessene Teilzeiten gehen vor; sonst wird die Zeit
+   aus dem Durchschnittstempo berechnet, aber nur für die Strecke, zu der der Lauf zählt. */
+export function zeitUeber(l, meter) {
+  if (l.best?.[meter]) return { zeit: l.best[meter], berechnet: false };
+  if (!l.dauer || streckeVon(l) !== meter) return null;
+  if (l.distanz <= meter * 1.005) return { zeit: l.dauer, berechnet: false };
+  return { zeit: Math.round(l.dauer / l.distanz * meter), berechnet: true };
+}
+
+/* Schnellster Lauf je Strecke, null ohne passenden Lauf */
+export function rekorde(laeufe) {
+  return [{ meter: 1000, name: '1 km' }, ...STRECKEN].map((s) => {
     let best = null;
-    for (const l of laeufe) {
-      let zeit = l.best?.[m], ganz = false;
-      if (!zeit && !l.hatSpur && l.dauer && l.distanz >= m * 0.995 && l.distanz <= m * 1.05) {
-        zeit = l.dauer;
-        ganz = true;
-      }
-      if (zeit && (!best || zeit < best.zeit)) best = { zeit, lauf: l, ganz };
+    for (const lauf of laeufe) {
+      const z = zeitUeber(lauf, s.meter);
+      if (z && (!best || z.zeit < best.zeit)) best = { ...z, lauf };
     }
-    return { meter: m, name, best };
+    return { ...s, best };
   });
 }
 
