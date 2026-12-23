@@ -44,6 +44,7 @@ function schuhWahl(gewaehlt, attr = {}) {
 }
 
 const feld = (name, eingabe, hinweis) => el('label', { class: 'feld' }, el('span', null, name), eingabe, hinweis && el('small', null, hinweis));
+const zeitText = (sek) => tageStundenMinuten(sek).map((x) => x.join(' ')).join(' ');
 const laufzeit = (sek) => el('div', { class: 'kachel laufzeit' }, el('span', null, 'Laufzeit'),
   el('b', null, tageStundenMinuten(sek).map(([zahl, was], i) => [i ? ' ' : '', einheit(String(zahl), was)])));
 const kachel = (titel, wert) => el('div', { class: 'kachel' }, el('span', null, titel), el('b', null, wert));
@@ -250,7 +251,7 @@ function ansichtStatistik(_, masse = {}) {
     })),
     el('h2', null, 'Jahre'), el('table', { class: 'tabelle' },
       el('thead', null, el('tr', null, ['Jahr', 'km', 'Läufe', 'Zeit'].map((t) => el('th', { scope: 'col' }, t)))),
-      el('tbody', null, st.jahre(l).map((j) => el('tr', null, el('th', { scope: 'row' }, j.jahr), el('td', null, km(j.distanz)), el('td', null, String(j.anzahl)), el('td', null, dauer(j.dauer))))))];
+      el('tbody', null, st.jahre(l).map((j) => el('tr', null, el('th', { scope: 'row' }, j.jahr), el('td', null, km(j.distanz)), el('td', null, String(j.anzahl)), el('td', null, zeitText(j.dauer))))))];
 }
 
 /* ---------- Schuhe ---------- */
