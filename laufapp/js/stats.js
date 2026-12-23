@@ -111,6 +111,8 @@ export function gesamtlaeufe(laeufe) {
     if (g) {
       g.teile.push(l);
       g.distanz += l.distanz;
+      // Durchschnittspuls nach Zeit gewichtet
+      g.puls = g.puls && l.puls && g.dauer && l.dauer ? (g.puls * g.dauer + l.puls * l.dauer) / (g.dauer + l.dauer) : null;
       g.dauer = g.dauer && l.dauer ? g.dauer + l.dauer : null;
     } else if (l.zusammen) {
       const neu = { ...l, teile: [l] };

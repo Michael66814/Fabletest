@@ -113,6 +113,9 @@ test('Zusammengezählte Läufe eines Tages gelten als ein Lauf, bei den Schuhen 
   const g = st.gesamtlaeufe(l);
   assert.deepEqual(g.map((x) => [x.distanz, x.dauer, st.streckeVon(x)]), [[23000, 6600, 21097.5], [3000, 900, 0], [5000, null, 5000]]);
   assert.deepEqual(g[0].teile.map((x) => x.schuhId), ['a', 'b']);
+  const mitPuls = (a, b) => st.gesamtlaeufe([{ ...l[0], dauer: 3000, puls: a }, { ...l[1], dauer: 1000, puls: b }])[0].puls;
+  assert.equal(mitPuls(140, 160), 145);
+  assert.equal(mitPuls(140, null), null);
   assert.deepEqual(st.summe(g), { anzahl: 3, distanz: 31000, dauer: 7500 });
   assert.equal(st.jahre(g)[0].anzahl, 3);
   assert.equal(l[0].distanz, 12000);
