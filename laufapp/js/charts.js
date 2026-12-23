@@ -3,13 +3,6 @@ import { el, svg } from './ui.js';
 
 const LINKS = 34, RECHTS = 6, OBEN = 10, UNTEN = 22;
 
-function schritte(max, ziel = 4) {
-  const roh = max / ziel;
-  const p = 10 ** Math.floor(Math.log10(roh));
-  const s = [1, 2, 2.5, 5, 10].map((f) => f * p).find((f) => f >= roh);
-  return s;
-}
-
 function rahmen(titel, inhalt, ablesen, start) {
   const zeile = el('p', { class: 'ablesen', 'aria-live': 'polite' });
   const zeige = (i) => {
@@ -20,39 +13,93 @@ function rahmen(titel, inhalt, ablesen, start) {
   return { zeige, figur: el('figure', { class: 'diagramm' }, el('figcaption', null, titel), zeile, inhalt) };
 }
 
-export function saeulen({ titel, werte, beschriftung, ablesen, tabelle, breite: B = 360, hoehe: H = 170 }) {
-  const max = Math.max(...werte);
-  const schritt = schritte(max || 1);
-  const oben = Math.ceil((max || 1) / schritt) * schritt;
-  const y = (w) => H - UNTEN - w / oben * (H - UNTEN - OBEN);
-  const spalte = (B - LINKS - RECHTS) / werte.length;
-  const dicke = Math.min(22, spalte - 4);
-  const g = svg('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': titel });
-  for (let w = 0; w <= oben + schritt / 2; w += schritt) {
-    g.append(svg('line', { class: 'gitter', x1: LINKS, x2: B - RECHTS, y1: y(w), y2: y(w) }),
-      svg('text', { class: 'achse', x: LINKS - 6, y: y(w) + 3.5, 'text-anchor': 'end' }, w.toLocaleString('de-DE')));
-  }
-  const balken = [];
-  let r = null;
-  const waehle = (i) => {
-    balken.forEach((b, j) => b.classList.toggle('gewaehlt', i === j));
-    r?.zeige(i);
-  };
-  werte.forEach((w, i) => {
-    const mitte = LINKS + spalte * (i + 0.5), h = H - UNTEN - y(w), k = Math.min(4, h, dicke / 2);
-    const x = mitte - dicke / 2, u = H - UNTEN;
-    const b = svg('path', { class: 'balken', d: h > 0
-      ? `M${x} ${u}V${u - h + k}Q${x} ${u - h} ${x + k} ${u - h}H${x + dicke - k}Q${x + dicke} ${u - h} ${x + dicke} ${u - h + k}V${u}Z` : '' });
-    balken.push(b);
-    g.append(b, beschriftung(i) && svg('text', { class: 'achse', x: Math.min(mitte, B - 19), y: H - 7, 'text-anchor': 'middle' }, beschriftung(i)) || '',
-      svg('rect', { class: 'treffer', x: LINKS + spalte * i, y: 0, width: spalte, height: H,
-        onpointerenter: () => waehle(i), onclick: () => waehle(i) }));
+/* Waagerecht wischbarer Bereich, der am rechten Ende (heute) beginnt */
+function wischen(titel, bild) {
+  const w = el('div', { class: 'wisch', tabindex: 0, role: 'group', 'aria-label': titel + ', zur Seite wischen für ältere Werte' }, bild);
+  requestAnimationFrame(() => { w.scrollLeft = w.scrollWidth; });
+  return w;
+}
+
+const text = (klasse, x, y, inhalt) => svg('text', { class: klasse, x, y, 'text-anchor': 'middle' }, inhalt);
+
+/* werte: [{wert, name}], neuester zuletzt. waehle(i) wird beim Antippen aufgerufen. */
+export function saeulen({ titel, werte, hoehe: H, schritt = 27, waehle }) {
+  const RAND = 16, B = RAND + werte.length * schritt + 5, UNTEN_S = 20, OBEN_S = 18;
+  const max = Math.max(...werte.map((w) => w.wert), 1);
+  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': titel });
+  const gruppen = werte.map(({ wert, name }, i) => {
+    const h = wert ? Math.max(3, wert / max * (H - UNTEN_S - OBEN_S)) : 0;
+    const x = RAND + i * schritt, mitte = x + schritt / 2, u = H - UNTEN_S;
+    return svg('g', { class: 'saeule' + (i === werte.length - 1 ? ' jetzt' : ''), onclick: () => {
+      gruppen.forEach((a, j) => a.classList.toggle('gewaehlt', i === j));
+      waehle(i);
+    } }, svg('rect', { class: 'treffer', x, y: 0, width: schritt, height: H }),
+    h > 0 && svg('rect', { class: 'balken', x: x + 4, y: u - h, width: schritt - 8, height: h, rx: Math.min(6, h / 2) }),
+    text('wert', mitte, u - h - 5, wert ? String(Math.round(wert)) : '–'), name && text('name', mitte, H - 4, name));
   });
-  r = rahmen(titel, g, ablesen, werte.length - 1);
-  waehle(werte.length - 1);
-  r.figur.append(el('details', null, el('summary', null, 'Als Tabelle'),
-    el('table', null, werte.map((_, i) => el('tr', null, tabelle(i).map((z, j) => el(j ? 'td' : 'th', j ? null : { scope: 'row' }, z)))))));
-  return r.figur;
+  g.append(...gruppen);
+  return wischen(titel, g);
+}
+
+/* Dieselben Werte als Hügelkette. `links` und `rechts` sind Ränder, in denen der Hang nur ausläuft. */
+export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle }) {
+  const B = links + werte.length * schritt + rechts, fuss = H - 36;
+  const max = Math.max(...werte.map((w) => w.wert), 1), hub = Math.max(40, H - 128);
+  const p = werte.map((w, i) => [links + (i + 0.5) * schritt, fuss - w.wert / max * hub]);
+  const linie = [[-schritt, fuss - 6], ...(links > schritt ? [[links - schritt / 2, fuss - 6]] : []), ...p, [B + schritt / 2, fuss - hub * 0.35]];
+  let d = `M${linie[0]}`;
+  for (let i = 1; i < linie.length; i++) {
+    const [a, b] = [linie[i - 1], linie[i]], m = (a[0] + b[0]) / 2;
+    d += `C${m} ${a[1]} ${m} ${b[1]} ${b}`;
+  }
+  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': titel },
+    svg('defs', null, svg('linearGradient', { id: 'hang', x1: 0, y1: 0, x2: 0, y2: 1 },
+      svg('stop', { offset: 0, 'stop-color': '#2f7f73' }), svg('stop', { offset: 1, 'stop-color': '#175a50' }))),
+    svg('path', { d: `${d}V${H}H${-schritt}Z`, fill: 'url(#hang)' }));
+  const gruppen = werte.map(({ wert, name }, i) => svg('g', { class: 'gipfel' + (i === werte.length - 1 ? ' jetzt' : ''), onclick: () => {
+    gruppen.forEach((a, j) => a.classList.toggle('gewaehlt', i === j));
+    waehle(i);
+  } }, svg('rect', { class: 'treffer', x: links + i * schritt, y: fuss - hub - 28, width: schritt, height: H - fuss + hub + 28 }),
+  svg('circle', { cx: p[i][0], cy: p[i][1], r: i === werte.length - 1 ? 6 : 3.5 }),
+  text('wert', p[i][0], p[i][1] - 11, String(Math.round(wert))), text('name', p[i][0], H - 11, name)));
+  g.append(...gruppen);
+  const w = wischen(titel, g);
+  // Links liegt die Laufliste über den Hügeln: Dort keine Zahlen durchscheinen lassen.
+  const blende = () => gruppen.forEach((a, i) => a.classList.toggle('verdeckt', p[i][0] - w.scrollLeft < links + 12));
+  w.addEventListener('scroll', blende);
+  requestAnimationFrame(blende);
+  return w;
+}
+
+/* Jeder Lauf der letzten 12 Monate als Punkt: Zeile = Monat, Spalte = Tag, Fläche = Distanz.
+   monate: [{ab, distanz}], heute als letzter; punkte: [{datum, distanz, farbe, ziel, name}] */
+export function punktejahr({ monate, punkte, heute, breite: B, hoehe }) {
+  const X0 = B < 360 ? 46 : 60, RE = B < 360 ? 40 : 58, FUSS = 24;
+  const z = Math.max(20, Math.min(40, (hoehe - FUSS) / 12)), H = z * 12 + FUSS;
+  const dx = (B - X0 - RE) / 30, x = (tag) => X0 + (tag - 1) * dx, y = (i) => z * (i + 0.5);
+  const mass = Math.min(z * 0.09, dx * 0.2);
+  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, class: 'punktejahr', role: 'img', 'aria-label': 'Alle Läufe der letzten 12 Monate' });
+  monate.forEach((m, i) => {
+    const jahr = Number(m.ab.slice(0, 4)), monat = Number(m.ab.slice(5, 7));
+    g.append(svg('text', { class: 'monatsname' + (i === 11 ? ' jetzt' : ''), x: 0, y: y(i) + 5 }, m.name));
+    for (let t = 1; t <= new Date(jahr, monat, 0).getDate(); t++) {
+      const tag = m.ab.slice(0, 8) + String(t).padStart(2, '0');
+      g.append(svg('circle', { class: tag === heute ? 'heute' : 'tagespunkt', cx: x(t), cy: y(i), r: tag === heute ? Math.min(5, dx * 0.36) : tag > heute ? 1 : 1.8 }));
+    }
+    g.append(svg('text', { class: 'summe', x: B, y: y(i) + 5, 'text-anchor': 'end' }, (m.distanz / 1000).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })));
+  });
+  // Große zuerst, damit ein kürzerer Lauf am selben Tag sichtbar bleibt.
+  for (const p of [...punkte].sort((a, b) => b.distanz - a.distanz)) {
+    const i = monate.findIndex((m) => m.ab.slice(0, 7) === p.datum.slice(0, 7));
+    if (i < 0) continue;
+    const ort = { cx: x(Number(p.datum.slice(8, 10))), cy: y(i) };
+    g.append(svg('a', { href: p.ziel, tabindex: -1 }, svg('title', null, p.name),
+      svg('circle', { class: 'treffer', ...ort, r: Math.max(dx / 2, 9) }),
+      svg('circle', { class: 'laufpunkt', ...ort, r: Math.max(2.5, Math.sqrt(p.distanz / 1000) * mass), fill: p.farbe })));
+  }
+  for (const t of B < 360 ? [1, 10, 20, 31] : [1, 5, 10, 15, 20, 25, 31]) g.append(text('tagname', x(t), H - 5, t + '.'));
+  g.append(svg('text', { class: 'tagname', x: B, y: H - 5, 'text-anchor': 'end' }, 'km'));
+  return g;
 }
 
 /* punkte: [{x, y}], y darf null sein (Lücke). umgekehrt: kleiner Wert oben, z. B. beim Tempo */

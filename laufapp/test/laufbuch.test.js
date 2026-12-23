@@ -86,3 +86,21 @@ test('Laufzeit in Tagen, Stunden und Minuten', () => {
   assert.equal(f(5400), '1 h 30 min');
   assert.equal(f(0), '0 min');
 });
+
+test('Verlauf reicht bis zum ersten Lauf zurück, mindestens 12 Einträge', () => {
+  const l = [{ datum: '2024-12-30', distanz: 5000 }, { datum: '2026-02-01', distanz: 7000 }];
+  const w = st.wochen(l, '2026-02-01'), m = st.monate(l, '2026-02-01');
+  assert.equal(w[0].ab, '2024-12-30');
+  assert.equal(w.at(-1).ab, '2026-01-26');
+  assert.equal(m[0].ab, '2024-12-01');
+  assert.equal(m.length, 15);
+  for (const x of [w, m]) assert.equal(x.reduce((a, y) => a + y.distanz, 0), 12000);
+  assert.equal(st.wochen([], '2026-02-01').length, 12);
+  assert.equal(st.monate([], '2026-02-01').length, 12);
+});
+
+test('Schuhfarben folgen dem ersten Lauf, neue Schuhe kommen hinten dran', () => {
+  const schuhe = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  const l = [{ schuhId: 'a', datum: '2026-03-01' }, { schuhId: 'b', datum: '2026-01-01' }, { schuhId: 'a', datum: '2026-02-01' }];
+  assert.deepEqual(st.schuhReihe(schuhe, l), ['b', 'a', 'c']);
+});

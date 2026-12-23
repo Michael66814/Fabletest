@@ -1,7 +1,7 @@
 /* Hält die App offline bereit. Mit Netz wird immer zuerst die aktuelle Fassung geladen. */
-const LAGER = 'laufbuch-1';
+const LAGER = 'laufbuch-2';
 const DATEIEN = [
-  './', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  './', 'css/app.css', 'css/huegel.svg', 'fonts/schibsted-grotesk.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'charts', 'csv', 'db', 'fit', 'format', 'import', 'karte', 'stats', 'ui', 'zip'].map((n) => `js/${n}.js`)
 ];
 

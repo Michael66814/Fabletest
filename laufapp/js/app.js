@@ -2,12 +2,12 @@ import { el, meldung, frage } from './ui.js';
 import * as db from './db.js';
 import { km, dauer, pace, tempo, datum, datumKurz, datumLang, monatJahr, ausIso, leseKm, leseDauer, tageStundenMinuten } from './format.js';
 import * as st from './stats.js';
-import { saeulen, linie } from './charts.js';
+import { saeulen, huegel, punktejahr, linie } from './charts.js';
 import { strecke } from './karte.js';
 import { leseDateien, ausTabelle, heute } from './import.js';
 
 const inhalt = document.getElementById('inhalt');
-const stand = { laeufe: [], schuhe: [], einst: {} };
+const stand = { laeufe: [], schuhe: [], einst: {}, reihe: [] };
 let entwurf = null;   // eingelesene, noch nicht übernommene Läufe
 let gezeigt = 60;     // Länge der Laufliste
 const quer = matchMedia('(orientation: landscape) and (min-width: 640px)'); // wie in app.css
@@ -16,6 +16,7 @@ async function laden() {
   const [laeufe, schuhe, einst] = await Promise.all(['laeufe', 'schuhe', 'einstellungen'].map(db.alle));
   stand.laeufe = laeufe.sort(st.nachZeit);
   stand.schuhe = schuhe.sort((a, b) => a.weg - b.weg || a.name.localeCompare(b.name, 'de'));
+  stand.reihe = st.schuhReihe(schuhe, laeufe);
   stand.einst = Object.fromEntries(einst.map((e) => [e.id, e.wert]));
 }
 
@@ -34,7 +35,7 @@ const sicher = (tun) => async (e) => {
   e?.preventDefault?.();
   try { await tun(e); } catch (f) {
     console.warn(f);
-    meldung(f?.name === 'QuotaExceededError' ? 'Der Speicher auf dem Handy ist voll. Es wurde nichts gespeichert.' : f.message || 'Das hat nicht geklappt.');
+    meldung(f?.name === 'QuotaExceededError' ? 'Der Speicher auf dem Gerät ist voll. Es wurde nichts gespeichert.' : f.message || 'Das hat nicht geklappt.');
   }
 };
 
@@ -48,7 +49,14 @@ const zeitText = (sek) => tageStundenMinuten(sek).map((x) => x.join(' ')).join('
 const laufzeit = (sek) => el('div', { class: 'kachel laufzeit' }, el('span', null, 'Laufzeit'),
   el('b', null, tageStundenMinuten(sek).map(([zahl, was], i) => [i ? ' ' : '', einheit(String(zahl), was)])));
 const kachel = (titel, wert) => el('div', { class: 'kachel' }, el('span', null, titel), el('b', null, wert));
-const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + text);
+const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + (quer.matches && ['#/laeufe', '#/statistik', '#/schuhe'].includes(ziel) ? 'Übersicht' : text));
+
+const FARBEN = ['#0b7a5b', '#6a4be0', '#f0702a', '#1c7ed6', '#c2307a', '#a67c00', '#37474f', '#d6336c'];
+const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id); return i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]; };
+const punkt = (id) => el('i', { class: 'farbe', stil: { background: schuhFarbe(id) } });
+const tagMonat = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
+const wochentag = (iso) => ausIso(iso).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+const monatKurz = (iso) => ausIso(iso).toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3) + (iso.slice(5, 7) === '01' ? ' ' + iso.slice(2, 4) : '');
 
 /* ---------- Läufe ---------- */
 
@@ -57,7 +65,7 @@ function laufZeile(l) {
   return el('li', null, el('a', { class: 'lauf', href: '#/lauf/' + l.id },
     el('span', { class: 'tag' }, el('b', null, String(ausIso(l.datum).getDate())), ausIso(l.datum).toLocaleDateString('de-DE', { weekday: 'short' })),
     el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-    el('span', { class: 'werte' }, `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km`, el('span', null, s || 'Kein Schuh'))));
+    el('span', { class: 'werte' }, `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km`, el('span', null, punkt(l.schuhId), s || 'Kein Schuh'))));
 }
 
 function ansichtLaeufe(filter) {
@@ -72,9 +80,9 @@ function ansichtLaeufe(filter) {
     kopf = [
       el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
       liste.length > 0 && el('div', { class: 'kacheln' },
-        kachel(quer.matches ? 'Woche' : 'Diese Woche', einheit(seit(st.montag(h)), 'km')),
-        kachel(quer.matches ? 'Monat' : 'Dieser Monat', einheit(seit(h.slice(0, 7) + '-01'), 'km')),
-        kachel(quer.matches ? 'Jahr' : 'Dieses Jahr', einheit(seit(h.slice(0, 4) + '-01-01'), 'km')))
+        kachel('Diese Woche', einheit(seit(st.montag(h)), 'km')),
+        kachel('Dieser Monat', einheit(seit(h.slice(0, 7) + '-01'), 'km')),
+        kachel('Dieses Jahr', einheit(seit(h.slice(0, 4) + '-01-01'), 'km')))
     ];
   }
   if (!liste.length) {
@@ -221,37 +229,60 @@ function ansichtStrecke(wert) {
       el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: '#/lauf/' + l.id },
         el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
         el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, schuhName(l.schuhId) || 'Kein Schuh'))))))]];
+        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, punkt(l.schuhId), schuhName(l.schuhId) || 'Kein Schuh'))))))]];
 }
 
-function ansichtStatistik(_, masse = {}) {
+/* Überschrift mit Diagramm; beim Antippen steht der genaue Wert daneben. baue bekommt die waehle-Funktion. */
+function diagramm(titel, liste, wann, baue) {
+  const genau = el('span', { class: 'genau', 'aria-live': 'polite' });
+  const waehle = (i) => { genau.textContent = `${wann(liste[i].ab)}: ${km(liste[i].distanz)} km`; };
+  return [el('div', { class: 'dkopf' }, el('h2', null, titel), genau), baue({ titel, waehle })];
+}
+
+const wochenDiagramm = (hoehe) => {
+  const w = st.wochen(stand.laeufe, heute());
+  // Jede zweite Woche beschriften, von der aktuellen aus gezählt
+  return diagramm('Kilometer pro Woche', w, (ab) => tagMonat(ab) + ab.slice(2, 4), (o) => saeulen({ ...o, hoehe,
+    werte: w.map((x, i) => ({ wert: x.distanz / 1000, name: (w.length - 1 - i) % 2 ? '' : tagMonat(x.ab) })) }));
+};
+
+function jahrDiagramm(breite, hoehe) {
+  const h = heute(), m = st.monate(stand.laeufe, h, 12);
+  return punktejahr({ breite, hoehe, heute: h, monate: m.map((x) => ({ ...x, name: monatKurz(x.ab) })),
+    punkte: stand.laeufe.filter((l) => l.datum >= m[0].ab).map((l) => ({ datum: l.datum, distanz: l.distanz, farbe: schuhFarbe(l.schuhId), ziel: '#/lauf/' + l.id,
+      name: `${datum(l.datum)}, ${km(l.distanz, 2)} km, ${schuhName(l.schuhId) || 'kein Schuh'}` })) });
+}
+
+function jahrZeitraum() {
+  const m = st.monate([], heute(), 12), [a, b] = [monatJahr(m[0].ab), monatJahr(m[11].ab)];
+  return `${a.slice(-4) === b.slice(-4) ? a.slice(0, -5) : a} bis ${b}`;
+}
+
+const streckenKacheln = () => el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
+  const n = stand.laeufe.filter((x) => st.streckeVon(x) === s.meter).length;
+  return el('a', { class: 'kachel', href: '#/strecke/' + s.meter, 'aria-label': `${s.name}: ${laeufeText(n)}` }, el('span', null, s.name), el('b', null, String(n), el('span', { class: 'pfeil' }, ' ›')));
+}));
+
+const jahresTabelle = (kopf) => el('table', { class: 'tabelle jahre' },
+  kopf && el('thead', null, el('tr', null, ['Jahr', 'km', 'Läufe', 'Zeit'].map((t) => el('th', { scope: 'col' }, t)))),
+  el('tbody', null, st.jahre(stand.laeufe).map((j) => el('tr', null, el('th', { scope: 'row' }, j.jahr), el('td', null, km(j.distanz) + (kopf ? '' : ' km')),
+    el('td', null, kopf ? String(j.anzahl) : laeufeText(j.anzahl)), el('td', null, zeitText(j.dauer))))));
+
+function ansichtStatistik() {
   const l = stand.laeufe;
   if (!l.length) return [el('h1', null, 'Statistik'), el('p', { class: 'leer' }, 'Sobald Läufe da sind, stehen hier Kilometer und Strecken.')];
-  const h = heute();
-  const gesamt = st.summe(l);
-  const w = st.wochen(l, h), m = st.monate(l, h);
-  const kurz = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
-  const monat = (iso) => ausIso(iso).toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3);
-  const eng = masse.breite < 340;
-  const jede = masse.breite < 230 ? 4 : 3;
+  const gesamt = st.summe(l), m = st.monate(l, heute());
+  const breite = Math.min(innerWidth - 20, 620) - 32;
   return [el('h1', null, 'Statistik'),
     el('p', { class: 'gross' }, einheit(km(gesamt.distanz, 0), 'km insgesamt')),
     el('div', { class: 'kacheln' }, kachel('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
       kachel('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')),
       laufzeit(gesamt.dauer)),
-    saeulen({ ...masse, titel: 'Kilometer pro Woche', werte: w.map((x) => x.distanz / 1000), beschriftung: (i) => (i % jede === jede - 1 ? kurz(w[i].ab) : ''),
-      ablesen: (i) => [km(w[i].distanz) + ' km', `Woche ab ${datum(w[i].ab)}, ${laeufeText(w[i].anzahl)}`],
-      tabelle: (i) => ['ab ' + datum(w[i].ab), km(w[i].distanz) + ' km', laeufeText(w[i].anzahl)] }),
-    saeulen({ ...masse, titel: 'Kilometer pro Monat', werte: m.map((x) => x.distanz / 1000), beschriftung: (i) => (eng && i % 2 === 0 ? '' : monat(m[i].ab)),
-      ablesen: (i) => [km(m[i].distanz) + ' km', `${monatJahr(m[i].ab)}, ${laeufeText(m[i].anzahl)}`],
-      tabelle: (i) => [monatJahr(m[i].ab), km(m[i].distanz) + ' km', laeufeText(m[i].anzahl)] }),
-    el('h2', null, 'Läufe nach Strecke'), el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
-      const n = l.filter((x) => st.streckeVon(x) === s.meter).length;
-      return el('a', { class: 'kachel', href: '#/strecke/' + s.meter, 'aria-label': `${s.name}: ${laeufeText(n)}` }, el('span', null, s.name), el('b', null, String(n), ' ›'));
-    })),
-    el('h2', null, 'Jahre'), el('table', { class: 'tabelle' },
-      el('thead', null, el('tr', null, ['Jahr', 'km', 'Läufe', 'Zeit'].map((t) => el('th', { scope: 'col' }, t)))),
-      el('tbody', null, st.jahre(l).map((j) => el('tr', null, el('th', { scope: 'row' }, j.jahr), el('td', null, km(j.distanz)), el('td', null, String(j.anzahl)), el('td', null, zeitText(j.dauer))))))];
+    el('h2', null, 'Dein Jahr'), el('p', { class: 'hinweis' }, jahrZeitraum()), jahrDiagramm(breite, 340),
+    wochenDiagramm(170),
+    diagramm('Kilometer pro Monat', m, monatJahr, (o) => saeulen({ ...o, hoehe: 170, schritt: 34, werte: m.map((x) => ({ wert: x.distanz / 1000, name: monatKurz(x.ab) })) })),
+    el('h2', null, 'Läufe nach Strecke'), streckenKacheln(),
+    el('h2', null, 'Jahre'), jahresTabelle(true)];
 }
 
 /* ---------- Schuhe ---------- */
@@ -264,7 +295,7 @@ function ansichtSchuhe() {
       el('div', { class: 'kopf' }, el('h2', null, s.name), el('a', { class: 'knopf leise klein', href: '#/schuh/' + s.id, 'aria-label': s.name + ' bearbeiten' }, 'Ändern')),
       el('p', { class: 'gross' }, einheit(km(distanz), 'km')),
       s.grenzeKm && !s.weg && [
-        el('div', { class: 'balken-rahmen' + (anteil >= 1 ? ' voll' : '') }, el('div', { stil: { width: Math.min(100, anteil * 100) + '%' } })),
+        el('div', { class: 'balken-rahmen' + (anteil >= 1 ? ' voll' : '') }, el('div', { stil: { width: Math.min(100, anteil * 100) + '%', background: anteil < 1 && schuhFarbe(s.id) } })),
         el('p', { class: 'hinweis' }, anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km über ${s.grenzeKm} km`
           : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km bis ${s.grenzeKm} km`)],
       el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/' + s.id }, laeufeText(anzahl)), zuletzt && `, zuletzt ${datumKurz(zuletzt)}`,
@@ -349,7 +380,7 @@ function ansichtDaten() {
     meldung('Sicherung eingespielt.');
     gehe('#/laeufe');
   }) });
-  return [el('h1', null, 'Daten'),
+  return [quer.matches && zurueck('#/laeufe', 'Läufe'), el('h1', null, 'Daten'),
     el('section', null, el('h2', null, 'Läufe importieren'),
       el('p', null, 'Aus Garmin Connect (ZIP oder FIT) oder als Tabelle (CSV). Vor dem Speichern siehst du, was gefunden wurde.'),
       dateien, el('label', { class: 'knopf breit', for: 'dateien' }, 'Dateien auswählen'), status,
@@ -360,7 +391,7 @@ function ansichtDaten() {
       el('details', null, el('summary', null, 'Tabelle einfügen'), text,
         el('button', { class: 'knopf leise breit', onclick: sicher(() => pruefen({ andere: 0, ...ausTabelle(text.value) })) }, 'Tabelle prüfen'))),
     el('section', null, el('h2', null, 'Sicherung'),
-      el('p', null, 'Deine Läufe liegen nur auf diesem Handy. Löschst du die App oder die Browserdaten, sind sie weg. Speichere deshalb ab und zu eine Sicherung.'),
+      el('p', null, 'Deine Läufe liegen nur auf diesem Gerät. Löschst du die App oder die Browserdaten, sind sie weg. Speichere deshalb ab und zu eine Sicherung.'),
       el('p', { class: 'hinweis' }, stand.einst.gesichert ? `Letzte Sicherung: ${datum(stand.einst.gesichert)}` : 'Noch keine Sicherung gespeichert.'),
       el('button', { class: 'knopf breit', onclick: sicher(async () => {
         const url = URL.createObjectURL(await db.sicherung());
@@ -436,14 +467,70 @@ function ansichtPruefen() {
 
 /* ---------- Übersicht im Querformat ---------- */
 
-const gescrollt = [0, 0, 0]; // damit man nach einem Lauf an derselben Stelle weiterliest
+const gescrollt = [0, 0]; // Laufliste und Schuhe: nach einem Lauf an derselben Stelle weiterlesen
+const rolle = (i, attr, ...inhaltTeile) => el('div', { ...attr, class: 'rolle ' + (attr.class || ''), onscroll: (e) => { gescrollt[i] = e.target.scrollTop; } }, inhaltTeile);
+const zahl = (name, wert) => el('span', null, name, el('b', null, wert));
+
+function kurzeLaufliste() {
+  const teile = [];
+  let monat = heute().slice(0, 7), ul = el('ul', { class: 'liste' });
+  teile.push(ul);
+  for (const l of stand.laeufe.slice(0, gezeigt)) {
+    if (l.datum.slice(0, 7) !== monat) { // Die Summe des laufenden Monats steht schon über der Liste.
+      monat = l.datum.slice(0, 7);
+      ul = el('ul', { class: 'liste' });
+      teile.push(el('h2', { class: 'monat' }, monatJahr(l.datum), el('span', null, km(st.summe(stand.laeufe.filter((x) => x.datum.startsWith(monat))).distanz) + ' km')), ul);
+    }
+    ul.append(el('li', null, el('a', { class: 'kurzlauf', href: '#/lauf/' + l.id, title: schuhName(l.schuhId) || 'Kein Schuh' },
+      punkt(l.schuhId), el('span', { class: 'wann' }, el('span', { class: 'wtag' }, wochentag(l.datum) + ' '), tagMonat(l.datum)), el('b', null, km(l.distanz, 2)),
+      el('span', { class: 'zeit' }, dauer(l.dauer)), el('span', { class: 'pace' }, pace(tempo(l))))));
+  }
+  if (stand.laeufe.length > gezeigt) teile.push(el('button', { class: 'knopf leise breit', onclick: () => { gezeigt += 200; zeichne(false); } }, 'Ältere Läufe zeigen'));
+  return teile;
+}
+
+function kurzerSchuh({ schuh: s, distanz, anzahl, zuletzt }) {
+  const anteil = s.grenzeKm ? distanz / 1000 / s.grenzeKm : 0;
+  return el('li', { class: 'kurzschuh' + (s.weg ? ' weg' : '') },
+    el('a', { class: 'zeile', href: '#/schuh/' + s.id, 'aria-label': s.name + ' bearbeiten' }, el('b', null, s.name, el('span', { class: 'pfeil' }, ' ›')), el('b', { class: 'km' }, km(distanz) + ' km')),
+    el('div', { class: 'balken-rahmen' }, el('div', { stil: { width: (s.grenzeKm ? Math.max(3, Math.min(100, anteil * 100)) : 100) + '%', background: anteil >= 1 && !s.weg ? 'var(--voll)' : schuhFarbe(s.id) } })),
+    el('div', { class: 'zeile unten' }, el('span', null, el('a', { href: '#/laeufe/' + s.id }, laeufeText(anzahl)), zuletzt && `, zuletzt ${tagMonat(zuletzt)}`),
+      el('span', null, s.weg ? 'ausgemustert' : !s.grenzeKm ? '' : anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km drüber` : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km`)));
+}
 
 function ansichtUebersicht() {
-  // Diagramme in echter Spaltenbreite zeichnen, sonst schrumpft ihre Schrift mit.
-  const breite = Math.max(200, Math.round((innerWidth - 72) / 3 - 26));
-  const masse = { breite, hoehe: innerHeight < 500 ? 118 : 170 };
-  return [ansichtLaeufe(), ansichtStatistik(null, masse), ansichtSchuhe()].map((teile, i) =>
-    el('div', { class: 'spalte', onscroll: (e) => { gescrollt[i] = e.target.scrollTop; } }, teile));
+  const l = stand.laeufe, h = heute(), da = l.length > 0;
+  const seit = (ab) => einheit(km(st.summe(l.filter((x) => x.datum >= ab)).distanz), 'km');
+  const { schuhe, ohne } = st.schuhKm(stand.schuhe, l);
+  const gesamt = st.summe(l);
+  return [
+    el('div', { class: 'blatt b-laeufe' },
+      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'textknopf', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
+      da ? [el('div', { class: 'zahlen' }, zahl('Woche', seit(st.montag(h))), zahl('Monat', seit(h.slice(0, 7) + '-01')), zahl('Jahr', seit(h.slice(0, 4) + '-01-01'))),
+        rolle(0, {}, kurzeLaufliste()), jahresTabelle(false), wochenDiagramm(142)]
+        : el('div', { class: 'leer' }, el('p', null, 'Noch keine Läufe. Hol sie aus einer Garmin-Datei oder deiner Tabelle, oder trag einen Lauf von Hand ein.'),
+          el('a', { class: 'knopf', href: '#/daten' }, 'Läufe importieren'))),
+    el('div', { class: 'blatt b-jahr' }, el('div', { class: 'kopf' }, el('h1', null, 'Dein Jahr'), el('span', null, jahrZeitraum())), el('div', { class: 'platz', id: 'platz-jahr' })),
+    rolle(1, { class: 'blatt b-schuhe' }, el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), el('a', { class: 'textknopf', href: '#/schuh/neu' }, 'Neuer Schuh')),
+      schuhe.length ? el('ul', { class: 'liste' }, schuhe.map(kurzerSchuh)) : el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.'),
+      ohne.anzahl > 0 && el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/ohne' }, laeufeText(ohne.anzahl)), ` (${km(ohne.distanz)} km) ohne Schuh.`),
+      el('h2', null, 'Läufe nach Strecke'), streckenKacheln()),
+    da && el('div', { class: 'band' }, el('div', { class: 'platz', id: 'platz-monate' }),
+      el('div', { class: 'zahlen' }, zahl('Insgesamt', einheit(km(gesamt.distanz, 0), 'km')), zahl('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
+        zahl('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')), zahl('Laufzeit', zeitText(gesamt.dauer))))
+  ];
+}
+
+/* Zeichnet, was die fertige Größe der Übersicht braucht. */
+function fuelleUebersicht() {
+  const jahr = document.getElementById('platz-jahr'), monate = document.getElementById('platz-monate');
+  jahr.replaceChildren(jahrDiagramm(jahr.clientWidth, jahr.clientHeight));
+  if (!monate) return;
+  const m = st.monate(stand.laeufe, heute());
+  // Die Hügel laufen hinter der Laufliste weiter; der älteste Monat lässt sich bis neben sie wischen.
+  const links = document.querySelector('.b-laeufe').getBoundingClientRect().right + 4, rechts = 14;
+  monate.replaceChildren(...diagramm('Kilometer pro Monat', m, monatJahr, (o) => huegel({ ...o, hoehe: monate.clientHeight, links, rechts,
+    schritt: Math.max(46, (monate.clientWidth - links - rechts) / 12), werte: m.map((x) => ({ wert: x.distanz / 1000, name: monatKurz(x.ab) })) })));
 }
 
 /* ---------- Navigation ---------- */
@@ -465,7 +552,10 @@ async function zeichne(nachOben = true) {
   const vorher = [...gescrollt];
   inhalt.classList.toggle('uebersicht', alles);
   inhalt.replaceChildren(...[teile].flat(Infinity).filter(Boolean));
-  if (alles) teile.forEach((s, i) => { s.scrollTop = vorher[i]; });
+  if (alles) {
+    fuelleUebersicht();
+    document.querySelectorAll('.rolle').forEach((r, i) => { r.scrollTop = vorher[i]; });
+  }
   for (const a of document.querySelectorAll('#menue a')) {
     if (a.dataset.fuer.split(' ').includes(reiter)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -478,6 +568,11 @@ quer.addEventListener('change', sicher(async () => {
   const name = location.hash.split('/')[1] || 'laeufe';
   if (['laeufe', 'statistik', 'schuhe'].includes(name)) await zeichne();
 }));
+let groesse = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(groesse);
+  groesse = setTimeout(() => { if (inhalt.classList.contains('uebersicht') && quer.matches) fuelleUebersicht(); }, 150);
+});
 window.addEventListener('hashchange', sicher(() => zeichne()));
 try {
   await laden();

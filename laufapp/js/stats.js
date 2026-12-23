@@ -22,8 +22,17 @@ export function summe(laeufe) {
   return { anzahl: laeufe.length, distanz, dauer };
 }
 
-/* Kilometer der letzten n Wochen, älteste zuerst, auch Wochen ohne Lauf */
-export function wochen(laeufe, heute, n = 12) {
+/* Wie viele Wochen oder Monate bis zum ersten Lauf zurückreichen: mindestens 12, höchstens 20 Jahre */
+const ersterTag = (laeufe, heute) => laeufe.reduce((a, l) => (l.datum < a ? l.datum : a), heute);
+const alleWochen = (laeufe, heute) => Math.min(1040, Math.max(12,
+  Math.round((ausIso(montag(heute)) - ausIso(montag(ersterTag(laeufe, heute)))) / 6048e5) + 1));
+const alleMonate = (laeufe, heute) => {
+  const a = ausIso(ersterTag(laeufe, heute)), b = ausIso(heute);
+  return Math.min(240, Math.max(12, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1));
+};
+
+/* Kilometer der letzten n Wochen, älteste zuerst, auch Wochen ohne Lauf. Ohne n: seit dem ersten Lauf */
+export function wochen(laeufe, heute, n = alleWochen(laeufe, heute)) {
   const start = ausIso(montag(heute));
   const liste = [];
   for (let i = n - 1; i >= 0; i--) {
@@ -39,8 +48,8 @@ export function wochen(laeufe, heute, n = 12) {
   return liste;
 }
 
-/* Kilometer der letzten n Monate, älteste zuerst */
-export function monate(laeufe, heute, n = 12) {
+/* Kilometer der letzten n Monate, älteste zuerst. Ohne n: seit dem ersten Lauf */
+export function monate(laeufe, heute, n = alleMonate(laeufe, heute)) {
   const h = ausIso(heute);
   const liste = [];
   for (let i = n - 1; i >= 0; i--) {
@@ -106,6 +115,15 @@ export function schuhKm(schuhe, laeufe) {
     if (e !== ohne && (!e.zuletzt || l.datum > e.zuletzt)) e.zuletzt = l.datum;
   }
   return { schuhe: [...nach.values()], ohne };
+}
+
+/* Reihenfolge, in der die Schuhe zum ersten Mal gelaufen wurden. Daran hängt ihre Farbe,
+   damit ein neuer Schuh die Farben der anderen nicht verändert. */
+export function schuhReihe(schuhe, laeufe) {
+  const erster = new Map();
+  for (const l of laeufe) if (l.schuhId && !(erster.get(l.schuhId) <= l.datum)) erster.set(l.schuhId, l.datum);
+  const wann = (s) => erster.get(s.id) || '9999';
+  return [...schuhe].sort((a, b) => wann(a).localeCompare(wann(b)) || a.name.localeCompare(b.name, 'de')).map((s) => s.id);
 }
 
 /* Verlauf über die Strecke in gleich langen Abschnitten, damit die Kurve lesbar bleibt */

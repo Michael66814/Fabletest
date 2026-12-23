@@ -19,8 +19,10 @@ gehören nicht ins Repository.**
 
 ## Quer- und Hochformat
 
-Im Querformat stehen Läufe, Statistik und Schuhe nebeneinander, jede Spalte lässt sich für sich
-scrollen. Im Hochformat wechselt man über das Menü unten.
+Im Querformat steht alles auf einer Seite: links die Läufe, in der Mitte „Dein Jahr“ mit einem
+Punkt pro Lauf aus den letzten 12 Monaten, rechts Schuhe und Strecken, unten die Monate als Hügel.
+Wochen und Monate lassen sich zur Seite wischen, bis zum ersten Lauf. Antippen zeigt den genauen Wert,
+ein Punkt öffnet seinen Lauf. Im Hochformat wechselt man über das Menü unten.
 
 ## Läufe importieren
 
@@ -54,4 +56,5 @@ API ist für Firmen gedacht, und inoffizielle Zugänge fallen immer wieder aus.
 Kein Build-Schritt, keine Abhängigkeiten. `node tools/serve.js` im Hauptordner starten und
 <http://localhost:8080/laufapp/> öffnen. Tests: `npm test` in diesem Ordner.
 
-Neue Dateien müssen in die Liste in `sw.js`, sonst fehlen sie offline.
+Neue Dateien müssen in die Liste in `sw.js`, sonst fehlen sie offline. Die Schrift Schibsted Grotesk
+steht unter der SIL Open Font License (`fonts/OFL.txt`).
