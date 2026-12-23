@@ -102,6 +102,25 @@ export function bestwerteAus(spur) {
 }
 
 /* Jeder Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km und so weiter. */
+/* Läufe eines Tages, die als `zusammen` markiert sind (z. B. Schuhwechsel unterwegs), zu einem
+   Gesamtlauf mit `teile` verbinden. Für Strecken und Jahresbild; Schuhkilometer zählen einzeln. */
+export function gesamtlaeufe(laeufe) {
+  const tage = new Map(), liste = [];
+  for (const l of laeufe) {
+    const g = l.zusammen && tage.get(l.datum);
+    if (g) {
+      g.teile.push(l);
+      g.distanz += l.distanz;
+      g.dauer = g.dauer && l.dauer ? g.dauer + l.dauer : null;
+    } else if (l.zusammen) {
+      const neu = { ...l, teile: [l] };
+      tage.set(l.datum, neu);
+      liste.push(neu);
+    } else liste.push(l);
+  }
+  return liste;
+}
+
 export const streckeVon = (l) => STRECKEN.findLast((s) => l.distanz >= s.meter).meter;
 
 /* Kilometer je Schuh: Startwert plus alle zugeordneten Läufe */
@@ -175,7 +194,7 @@ export function abgleich(vorhanden, kandidaten) {
     }
     frei.delete(kandidat);
     if (k.hatSpur) {
-      erg.ergaenzt.push({ alt: kandidat, neu: { ...k, schuhId: kandidat.schuhId, notiz: kandidat.notiz || k.notiz } });
+      erg.ergaenzt.push({ alt: kandidat, neu: { ...k, schuhId: kandidat.schuhId, notiz: kandidat.notiz || k.notiz, ...(kandidat.zusammen && { zusammen: true }) } });
       ids.add(k.id);
     } else erg.doppelt++;
   }

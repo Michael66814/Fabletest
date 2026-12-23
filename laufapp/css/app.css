@@ -128,6 +128,9 @@ td:last-child { overflow-wrap: anywhere; }
 .laufpunkt { fill-opacity: .9; }
 .farbe { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .werte .farbe { margin-right: 6px; }
+.werte .farbe + .farbe { margin-left: -9px; }
+.tagesblock { border: 1px solid var(--linie); border-radius: 12px; background: var(--flaeche); padding: 14px 16px 6px; margin-bottom: 18px; }
+.tagesblock p { margin-bottom: 6px; }
 .pfeil { color: var(--leise); font-weight: 450; }
 .gitter { stroke: var(--linie); stroke-width: 1; }
 .achse { fill: var(--leise); font-size: 10.5px; }

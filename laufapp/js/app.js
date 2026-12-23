@@ -53,6 +53,8 @@ const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ '
 const FARBEN = ['#0b7a5b', '#6a4be0', '#f0702a', '#1c7ed6', '#c2307a', '#a67c00', '#37474f', '#d6336c'];
 const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id); return i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]; };
 const punkt = (id) => el('i', { class: 'farbe', stil: { background: schuhFarbe(id) } });
+const schuheVon = (l) => [...new Set((l.teile || [l]).map((t) => (schuhName(t.schuhId) ? t.schuhId : null)))];
+const schuhText = (l) => schuheVon(l).map((id) => schuhName(id) || 'Kein Schuh').join(' + ');
 const tagMonat = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
 const wochentag = (iso) => ausIso(iso).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 const monatKurz = (iso) => ausIso(iso).toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3) + (iso.slice(5, 7) === '01' ? ' ' + iso.slice(2, 4) : '');
@@ -112,6 +114,24 @@ function ansichtLaeufe(filter) {
 let schuhListe = '#/schuhe'; // von dort wurde ein Schuh geöffnet: Übersicht oder alle Schuhe
 let herkunft = ['#/laeufe', 'Läufe']; // Liste, aus der ein Lauf geöffnet wurde
 
+/* Weitere Läufe des Tages, auf Wunsch als ein Gesamtlauf gezählt */
+function amSelbenTag(l) {
+  const tag = stand.laeufe.filter((x) => x.datum === l.datum);
+  if (tag.length < 2) return null;
+  const an = !!l.zusammen && tag.filter((x) => x.zusammen).length > 1;
+  const g = st.gesamtlaeufe(tag.map((x) => ({ ...x, zusammen: true })))[0];
+  const zeit = g.dauer ? ` in ${dauer(g.dauer)}` : '';
+  return el('div', { class: 'tagesblock' },
+    el('p', null, el('b', null, an ? `Teil eines Gesamtlaufs: ${km(g.distanz, 2)} km${zeit}` : 'Am selben Tag gelaufen')),
+    tag.filter((x) => x !== l).map((x) => el('p', null, el('a', { href: '#/lauf/' + x.id }, punkt(x.schuhId), ` ${km(x.distanz, 2)} km mit ${schuhName(x.schuhId) || 'keinem Schuh'}`))),
+    el('button', { class: 'knopf leise breit', onclick: sicher(async () => {
+      await speichern((a) => { for (const x of tag) a.setze('laeufe', { ...x, zusammen: !an }); });
+      meldung(an ? 'Die Läufe zählen wieder einzeln.' : 'Zählt jetzt als ein Lauf.');
+      zeichne(false);
+    }) }, an ? 'Wieder einzeln zählen' : `Als einen Lauf zählen (${km(g.distanz, 2)} km)`),
+    el('p', { class: 'hinweis' }, 'Gilt für „Läufe nach Strecke“ und „Dein Jahr“. Die Schuhkilometer bleiben getrennt.'));
+}
+
 async function ansichtLauf(id) {
   const l = stand.laeufe.find((x) => x.id === id);
   if (!l) return [zurueck('#/laeufe', 'Läufe'), el('p', { class: 'leer' }, 'Diesen Lauf gibt es nicht mehr.')];
@@ -131,6 +151,7 @@ async function ansichtLauf(id) {
       zeichne(false);
     })
   }), !stand.schuhe.length && 'Schuhe legst du unter „Schuhe“ an.'));
+  teile.push(amSelbenTag(l));
   if (l.notiz) teile.push(el('p', { class: 'notiz' }, l.notiz));
 
   if (daten) {
@@ -201,6 +222,7 @@ function ansichtFormular(id) {
       datum: f.datum.value, distanz, dauer: zeit, puls: Number(f.puls.value) || null,
       schuhId: f.schuh.value || null, notiz: f.notiz.value.trim()
     };
+    if (alt && alt.datum !== l.datum) l.zusammen = false; // gehört nicht mehr zu den Läufen des alten Tages
     if (f.fuenf) l.best = fuenf ? { ...alt.best, 5000: fuenf } : null;
     await speichern((a) => a.setze('laeufe', l));
     meldung('Lauf gespeichert.');
@@ -220,7 +242,7 @@ let sortierung = 'neu';
 
 function ansichtStrecke(wert) {
   const s = st.STRECKEN.find((x) => String(x.meter) === wert) || st.STRECKEN[0];
-  const laeufe = stand.laeufe.filter((l) => st.streckeVon(l) === s.meter);
+  const laeufe = st.gesamtlaeufe(stand.laeufe).filter((l) => st.streckeVon(l) === s.meter);
   // Läufe ohne notierte Zeit stehen beim Sortieren nach Tempo am Ende.
   const liste = sortierung === 'neu' ? laeufe : [...laeufe].sort((a, b) => (tempo(a) || Infinity) - (tempo(b) || Infinity) || 0);
   const naechste = st.STRECKEN[st.STRECKEN.indexOf(s) + 1];
@@ -236,7 +258,7 @@ function ansichtStrecke(wert) {
       el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: '#/lauf/' + l.id },
         el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
         el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, punkt(l.schuhId), schuhName(l.schuhId) || 'Kein Schuh'))))))]];
+        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, schuheVon(l).map(punkt), schuhText(l)))))))]];
 }
 
 /* Überschrift mit Diagramm; beim Antippen steht der genaue Wert daneben. baue bekommt die waehle-Funktion. */
@@ -263,8 +285,8 @@ function jahrDiagramm(breite, hoehe) {
     if (ort) ort.textContent = jahrZeitraum();
   };
   return punktejahr({ breite, hoehe, heute: h, zurueck: jahrZurueck, gescrollt, monate: m.map((x) => ({ ...x, name: monatKurz(x.ab) })),
-    punkte: stand.laeufe.filter((l) => l.datum >= m[0].ab).map((l) => ({ datum: l.datum, distanz: l.distanz, farbe: schuhFarbe(l.schuhId), ziel: '#/lauf/' + l.id,
-      name: `${datum(l.datum)}, ${km(l.distanz, 2)} km, ${schuhName(l.schuhId) || 'kein Schuh'}` })) });
+    punkte: st.gesamtlaeufe(stand.laeufe).filter((l) => l.datum >= m[0].ab).map((l) => ({ datum: l.datum, distanz: l.distanz, farben: schuheVon(l).map(schuhFarbe), ziel: '#/lauf/' + l.id,
+      name: `${datum(l.datum)}, ${km(l.distanz, 2)} km, ${schuhText(l)}` })) });
 }
 
 function jahrZeitraum() {
@@ -272,8 +294,8 @@ function jahrZeitraum() {
   return `${a.slice(-4) === b.slice(-4) ? a.slice(0, -5) : a} bis ${b}`;
 }
 
-const streckenKacheln = () => el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
-  const n = stand.laeufe.filter((x) => st.streckeVon(x) === s.meter).length;
+const streckenKacheln = (alle = st.gesamtlaeufe(stand.laeufe)) => el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
+  const n = alle.filter((x) => st.streckeVon(x) === s.meter).length;
   return el('a', { class: 'kachel', href: '#/strecke/' + s.meter, 'aria-label': `${s.name}: ${laeufeText(n)}` }, el('span', null, s.name), el('b', null, String(n), el('span', { class: 'pfeil' }, ' ›')));
 }));
 

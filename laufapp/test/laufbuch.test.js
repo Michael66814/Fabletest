@@ -104,3 +104,15 @@ test('Schuhfarben folgen dem ersten Lauf, neue Schuhe kommen hinten dran', () =>
   const l = [{ schuhId: 'a', datum: '2026-03-01' }, { schuhId: 'b', datum: '2026-01-01' }, { schuhId: 'a', datum: '2026-02-01' }];
   assert.deepEqual(st.schuhReihe(schuhe, l), ['b', 'a', 'c']);
 });
+
+test('Zusammengezählte Läufe eines Tages gelten als ein Lauf, bei den Schuhen einzeln', () => {
+  const l = [lauf(1, '2026-01-05', 12, 3600, { schuhId: 'a', zusammen: true }), lauf(2, '2026-01-05', 11, 3000, { schuhId: 'b', zusammen: true }),
+    lauf(3, '2026-01-05', 3, 900), lauf(4, '2026-01-06', 5, null, { zusammen: true })];
+  const g = st.gesamtlaeufe(l);
+  assert.deepEqual(g.map((x) => [x.distanz, x.dauer, st.streckeVon(x)]), [[23000, 6600, 21097.5], [3000, 900, 0], [5000, null, 5000]]);
+  assert.deepEqual(g[0].teile.map((x) => x.schuhId), ['a', 'b']);
+  assert.equal(l[0].distanz, 12000);
+  assert.equal(st.schuhKm([{ id: 'a', startKm: 0 }], l).schuhe[0].distanz, 12000);
+  const garmin = lauf(9, '2026-01-05', 12, 3600, { hatSpur: true });
+  assert.equal(st.abgleich(l, [garmin]).ergaenzt[0].neu.zusammen, true);
+});

@@ -73,7 +73,8 @@ export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle 
 
 /* Jeder Lauf als Punkt: Zeile = Monat, Spalte = Tag, Fläche = Distanz. 12 Monate sind zu sehen, ältere
    erscheinen beim Hochscrollen. `zurueck` = so viele Monate ist schon hochgescrollt; `gescrollt` meldet
-   diese Zahl. monate: [{ab, name, distanz}], heute als letzter; punkte: [{datum, distanz, farbe, ziel, name}] */
+   diese Zahl. monate: [{ab, name, distanz}], heute als letzter; punkte: [{datum, distanz, farben, ziel, name}],
+   mehrere Farben teilen den Punkt senkrecht. */
 export function punktejahr({ monate, punkte, heute, breite: B, hoehe, zurueck = 0, gescrollt }) {
   const X0 = B < 360 ? 46 : 60, RE = B < 360 ? 40 : 58, FUSS = 24;
   const z = Math.max(20, Math.min(40, (hoehe - FUSS) / 12)), H = z * monate.length;
@@ -89,6 +90,13 @@ export function punktejahr({ monate, punkte, heute, breite: B, hoehe, zurueck = 
     }
     g.append(svg('text', { class: 'summe', x: B, y: y(i) + 5, 'text-anchor': 'end' }, (m.distanz / 1000).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })));
   });
+  const fuellung = (farben) => {
+    if (farben.length === 1) return farben[0];
+    const id = 'mix' + farben.join('').replaceAll('#', '-');
+    if (!g.querySelector('#' + id)) g.append(svg('linearGradient', { id }, farben.flatMap((f, i) =>
+      [i, i + 1].map((k) => svg('stop', { offset: k / farben.length, 'stop-color': f })))));
+    return `url(#${id})`;
+  };
   // Große zuerst, damit ein kürzerer Lauf am selben Tag sichtbar bleibt.
   for (const p of [...punkte].sort((a, b) => b.distanz - a.distanz)) {
     const i = monate.findIndex((m) => m.ab.slice(0, 7) === p.datum.slice(0, 7));
@@ -96,7 +104,7 @@ export function punktejahr({ monate, punkte, heute, breite: B, hoehe, zurueck = 
     const ort = { cx: x(Number(p.datum.slice(8, 10))), cy: y(i) };
     g.append(svg('a', { href: p.ziel, tabindex: -1 }, svg('title', null, p.name),
       svg('circle', { class: 'treffer', ...ort, r: Math.max(dx / 2, 9) }),
-      svg('circle', { class: 'laufpunkt', ...ort, r: Math.min(z / 2, Math.max(2.5, Math.sqrt(p.distanz / 1000) * mass)), fill: p.farbe })));
+      svg('circle', { class: 'laufpunkt', ...ort, r: Math.min(z / 2, Math.max(2.5, Math.sqrt(p.distanz / 1000) * mass)), fill: fuellung(p.farben) })));
   }
   const fuss = svg('svg', { width: B, height: FUSS, viewBox: `0 0 ${B} ${FUSS}`, class: 'punktejahr', 'aria-hidden': 'true' },
     (B < 360 ? [1, 10, 20, 31] : [1, 5, 10, 15, 20, 25, 31]).map((t) => text('tagname', x(t), FUSS - 5, t + '.')),

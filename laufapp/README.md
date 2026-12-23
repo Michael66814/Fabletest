@@ -47,6 +47,9 @@ schon notierten Lauf, ergänzt sie ihn; Schuh und Notiz bleiben.
 Ein Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km, 10 bis unter 15 km
 als 10 km und so weiter. Alles unter 5 km steht unter „<5 km“, das Ende der Reihe sind Marathon, 50 km und 100 km.
 
+Wer unterwegs die Schuhe wechselt, trägt zwei Läufe ein und tippt auf der Seite eines Laufs auf
+„Als einen Lauf zählen“. Für Strecken und „Dein Jahr“ ist es dann ein Lauf, die Schuhkilometer bleiben getrennt.
+
 ## Automatischer Abgleich
 
 Den gibt es noch nicht. Die Strava-API setzt seit Juni 2026 ein Strava-Abo voraus, Garmins eigene
