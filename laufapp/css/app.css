@@ -43,6 +43,7 @@ ul.liste { list-style: none; margin: 0; padding: 0; }
 .kachel span { display: block; font-size: .8rem; color: var(--leise); }
 .kachel b { font-size: 1.3rem; letter-spacing: -.02em; }
 .kachel small { display: inline; }
+.kachel.laufzeit { flex: 2 1 150px; }
 
 .monat { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 6px; }
 .monat span { font-weight: 500; font-size: .92rem; color: var(--leise); }
@@ -174,6 +175,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .spalte th, .spalte td { padding: 6px 2px; white-space: nowrap; }
 
   .spalte .strecken .kachel { flex-basis: 30%; }
+  .spalte .kachel.laufzeit { flex: 2 1 0; }
 
   .spalte .schuh { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; padding: 8px 12px; margin-bottom: 8px; }
   .spalte .schuh .kopf { display: contents; }

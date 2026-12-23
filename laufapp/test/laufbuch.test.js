@@ -1,7 +1,7 @@
 /* node --test laufapp/test/ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leseKm, leseDauer, leseDatum, dauer } from '../js/format.js';
+import { leseKm, leseDauer, leseDatum, dauer, tageStundenMinuten } from '../js/format.js';
 import { leseTabelle } from '../js/csv.js';
 import { leseFit } from '../js/fit.js';
 import * as st from '../js/stats.js';
@@ -76,4 +76,13 @@ test('Abgleich: Garmin-Datei ergänzt den notierten Lauf und behält den Schuh',
 test('FIT: fremde und abgeschnittene Dateien werden abgelehnt', () => {
   assert.throws(() => leseFit(new ArrayBuffer(4)), /keine FIT-Datei/);
   assert.throws(() => leseFit(new TextEncoder().encode('Das ist nur Text, kein Lauf').buffer), /keine FIT-Datei/);
+});
+
+test('Laufzeit in Tagen, Stunden und Minuten', () => {
+  const f = (s) => tageStundenMinuten(s).map((x) => x.join(' ')).join(' ');
+  assert.equal(f(2 * 86400 + 3 * 3600 + 4 * 60), '2 T 3 h 4 min');
+  assert.equal(f(86400), '1 T 0 h 0 min');
+  assert.equal(f(86400 - 10), '1 T 0 h 0 min');
+  assert.equal(f(5400), '1 h 30 min');
+  assert.equal(f(0), '0 min');
 });

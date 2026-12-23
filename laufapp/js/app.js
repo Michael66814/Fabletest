@@ -1,6 +1,6 @@
 import { el, meldung, frage } from './ui.js';
 import * as db from './db.js';
-import { km, dauer, pace, tempo, datum, datumKurz, datumLang, monatJahr, ausIso, leseKm, leseDauer } from './format.js';
+import { km, dauer, pace, tempo, datum, datumKurz, datumLang, monatJahr, ausIso, leseKm, leseDauer, tageStundenMinuten } from './format.js';
 import * as st from './stats.js';
 import { saeulen, linie } from './charts.js';
 import { strecke } from './karte.js';
@@ -44,10 +44,8 @@ function schuhWahl(gewaehlt, attr = {}) {
 }
 
 const feld = (name, eingabe, hinweis) => el('label', { class: 'feld' }, el('span', null, name), eingabe, hinweis && el('small', null, hinweis));
-const laufzeit = (sek) => {
-  const min = Math.round(sek / 60);
-  return einheit(`${Math.floor(min / 60).toLocaleString('de-DE')}:${String(min % 60).padStart(2, '0')}`, 'h');
-};
+const laufzeit = (sek) => el('div', { class: 'kachel laufzeit' }, el('span', null, 'Laufzeit'),
+  el('b', null, tageStundenMinuten(sek).map(([zahl, was], i) => [i ? ' ' : '', einheit(String(zahl), was)])));
 const kachel = (titel, wert) => el('div', { class: 'kachel' }, el('span', null, titel), el('b', null, wert));
 const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + text);
 
@@ -169,6 +167,8 @@ function ansichtFormular(id) {
     datum: el('input', { type: 'date', required: true, max: heute(), value: alt?.datum || heute() }),
     distanz: el('input', { type: 'text', inputmode: 'decimal', required: true, placeholder: '10,5', value: alt ? String(alt.distanz / 1000).replace('.', ',') : '' }),
     dauer: el('input', { type: 'text', placeholder: '52:30', value: alt?.dauer ? dauer(alt.dauer) : '' }),
+    // Nur bei Läufen, zu denen eine 5-km-Zeit notiert wurde; Garmin-Läufe messen sie selbst.
+    fuenf: alt?.best?.[5000] && !alt.hatSpur ? el('input', { type: 'text', placeholder: '25:00', value: dauer(alt.best[5000]) }) : null,
     puls: el('input', { type: 'number', min: 30, max: 250, value: alt?.puls || '' }),
     schuh: schuhWahl(alt ? alt.schuhId : stand.einst.schuh),
     notiz: el('textarea', { rows: 2, wert: alt?.notiz || '' })
@@ -178,11 +178,14 @@ function ansichtFormular(id) {
     const zeit = f.dauer.value.trim() ? leseDauer(f.dauer.value) : null;
     if (!distanz) { f.distanz.focus(); throw new Error('Die Distanz bitte in Kilometern angeben, z. B. 10,5.'); }
     if (f.dauer.value.trim() && !zeit) { f.dauer.focus(); throw new Error('Die Zeit bitte als 52:30 oder 1:05:30 angeben.'); }
+    const fuenf = f.fuenf?.value.trim() ? leseDauer(f.fuenf.value) : null;
+    if (f.fuenf?.value.trim() && !fuenf) { f.fuenf.focus(); throw new Error('Die 5-km-Zeit bitte als 25:00 angeben.'); }
     const l = {
       ...(alt || { id: db.neueId(), quelle: 'hand', zeit: null, pulsMax: null, anstieg: null, hatSpur: false, best: null }),
       datum: f.datum.value, distanz, dauer: zeit, puls: Number(f.puls.value) || null,
       schuhId: f.schuh.value || null, notiz: f.notiz.value.trim()
     };
+    if (f.fuenf) l.best = fuenf ? { ...alt.best, 5000: fuenf } : null;
     await speichern((a) => a.setze('laeufe', l));
     meldung('Lauf gespeichert.');
     gehe('#/lauf/' + l.id);
@@ -190,6 +193,7 @@ function ansichtFormular(id) {
   return [zurueck(alt ? '#/lauf/' + alt.id : '#/laeufe', 'Zurück'), el('h1', null, alt ? 'Lauf bearbeiten' : 'Lauf eintragen'),
     el('form', { onsubmit: absenden },
       feld('Datum', f.datum), feld('Distanz in km', f.distanz), feld('Zeit', f.dauer, 'Minuten:Sekunden oder Stunden:Minuten:Sekunden'),
+      f.fuenf && feld('Davon 5 km', f.fuenf),
       feld('Durchschnittspuls', f.puls), feld('Schuh', f.schuh), feld('Notiz', f.notiz),
       el('button', { class: 'knopf breit' }, 'Speichern'))];
 }
@@ -210,7 +214,7 @@ function ansichtStrecke(wert) {
     el('p', { class: 'hinweis' }, !s.meter ? 'Alle Läufe unter 5 km' : naechste ? `Alle Läufe ab ${km(s.meter, s.meter % 1000 ? 1 : 0)} und unter ${km(naechste.meter, naechste.meter % 1000 ? 1 : 0)} km` : 'Alle Läufe ab 42,195 km'),
     !laeufe.length ? el('p', { class: 'leer' }, 'Hier gibt es noch keinen Lauf.') : [
       el('div', { class: 'kacheln' }, kachel('Läufe', String(laeufe.length)),
-        kachel('Zusammen', einheit(km(st.summe(laeufe).distanz), 'km')), kachel('Laufzeit', laufzeit(st.summe(laeufe).dauer))),
+        kachel('Zusammen', einheit(km(st.summe(laeufe).distanz), 'km')), laufzeit(st.summe(laeufe).dauer)),
       el('div', { class: 'auswahl', role: 'group', 'aria-label': 'Sortierung' }, knopf('neu', 'Neueste zuerst'), knopf('schnell', 'Schnellstes Tempo')),
       el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: '#/lauf/' + l.id },
         el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
@@ -232,7 +236,7 @@ function ansichtStatistik(_, masse = {}) {
     el('p', { class: 'gross' }, einheit(km(gesamt.distanz, 0), 'km insgesamt')),
     el('div', { class: 'kacheln' }, kachel('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
       kachel('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')),
-      kachel('Laufzeit', laufzeit(gesamt.dauer))),
+      laufzeit(gesamt.dauer)),
     saeulen({ ...masse, titel: 'Kilometer pro Woche', werte: w.map((x) => x.distanz / 1000), beschriftung: (i) => (i % jede === jede - 1 ? kurz(w[i].ab) : ''),
       ablesen: (i) => [km(w[i].distanz) + ' km', `Woche ab ${datum(w[i].ab)}, ${laeufeText(w[i].anzahl)}`],
       tabelle: (i) => ['ab ' + datum(w[i].ab), km(w[i].distanz) + ' km', laeufeText(w[i].anzahl)] }),

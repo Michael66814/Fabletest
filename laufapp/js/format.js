@@ -54,3 +54,10 @@ export function leseDauer(text) {
   if (s > 59 || (h && min > 59)) return null;
   return h * 3600 + min * 60 + s;
 }
+
+/* Lange Zeiten als Teile: [[4, 'T'], [7, 'h'], [28, 'min']]; Tage und Stunden nur, wenn nötig */
+export function tageStundenMinuten(sek) {
+  const min = Math.round((sek || 0) / 60);
+  const t = Math.floor(min / 1440), h = Math.floor(min / 60) % 24;
+  return [t && [t, 'T'], (t || h) && [h, 'h'], [min % 60, 'min']].filter(Boolean);
+}
