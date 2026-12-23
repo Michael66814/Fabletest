@@ -182,6 +182,21 @@ test('getauschte Tage überstehen eine neue Fassung des Plans', () => {
   assert.deepEqual(t, {});
 });
 
+test('ein Lauf zieht beim Tausch mit seiner Laufeinheit um', () => {
+  const [mo, di, mi, tu] = [5, 6, 7, 8].map((t) => `2026-01-0${t}`);
+  const roh = { ...plan('A', mo, tu), wochen: [{ tage: [{ datum: mo, titel: 'Kraft' }, { datum: di, titel: 'Sprint', km: 6 }, { datum: mi, titel: 'Locker', km: 8 }, { datum: tu, titel: 'Ski' }] }] };
+  let t = {}, orte = {};
+  const tausch = (a, b, gelaufen) => { orte = pl.laeufeMitnehmen(pl.mitTausch(roh, t), orte, gelaufen, a, b); t = pl.tausche(roh, t, a, b); return orte; };
+  assert.deepEqual(tausch(mo, di, [di]), { [di]: mo });       // Sprint samt Lauf auf Montag
+  assert.deepEqual(tausch(mo, tu, [di]), { [di]: tu });       // weiter auf Donnerstag
+  assert.deepEqual(tausch(mi, tu, [di]), { [di]: mi });       // auch gegen eine andere Laufeinheit
+  assert.deepEqual(tausch(mi, di, [di]), {});                 // zurück am eigenen Datum
+  [t, orte] = [{}, {}];
+  assert.deepEqual(tausch(mo, di, [mo]), {});                 // am Krafttag gelaufen, Plan danach angepasst: Lauf bleibt am Datum
+  [t, orte] = [{}, {}];
+  assert.deepEqual(tausch(di, mi, [di]), {});                 // zwei Laufeinheiten: das Datum entscheidet
+});
+
 test('Form: nur lockere Läufe, umgerechnet auf Puls 150', () => {
   const l = (datum, km, sek, puls, notiz = '') => ({ datum, distanz: km * 1000, dauer: km * sek, puls, notiz });
   const f = st.lockereLaeufe([l('2026-03-03', 10, 360, 150), l('2026-03-01', 10, 360, 140), l('2026-03-04', 10, 300, 155, '3× 8 min @ 4:10'), l('2026-03-05', 4, 360, 140),

@@ -5,7 +5,7 @@ import * as st from './stats.js';
 import { saeulen, huegel, punktejahr, linie, wolke } from './charts.js';
 import { strecke } from './karte.js';
 import { leseDateien, ausTabelle, heute } from './import.js';
-import { lesePlan, alleTage, planKm, zeitraum, aktueller, wocheMit, einordnen, gueltigerTausch, mitTausch, tausche, neueHarteFolgen } from './plan.js';
+import { lesePlan, alleTage, planKm, zeitraum, aktueller, wocheMit, einordnen, gueltigerTausch, mitTausch, tausche, neueHarteFolgen, laeufeMitnehmen } from './plan.js';
 import { oeffne } from './planpost.js';
 
 const inhalt = document.getElementById('inhalt');
@@ -633,6 +633,8 @@ const kurzTag = (iso) => `${wochentag(iso)} ${Number(iso.slice(8))}.${Number(iso
 const spanne = (von, bis) => `${Number(von.slice(8))}.${von.slice(5, 7) === bis.slice(5, 7) ? '' : Number(von.slice(5, 7)) + '.'}–${Number(bis.slice(8))}.${Number(bis.slice(5, 7))}.`;
 const ganzeKm = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const gelaufenIn = (von, bis) => stand.gesamt.filter((l) => l.datum >= von && l.datum <= bis);
+/* Läufe, die im Plan bei diesem Tag stehen; nach einem Tausch kann das ein anderer als der Lauftag sein */
+const laeufeBei = (tag) => stand.gesamt.filter((l) => (stand.einst.planlaeufe?.[l.datum] || l.datum) === tag);
 const summeKm = (laeufe) => km(st.summe(laeufe).distanz);
 const zweispaltig = (zeilen, klasse) => el('table', { class: klasse }, el('tbody', null, zeilen.map((z) => el('tr', null, Array.isArray(z) ? z.map((t) => el('td', null, t)) : el('td', { colspan: 2 }, z)))));
 
@@ -704,12 +706,13 @@ async function abhaken(t) {
 }
 
 /* Speichert die Änderung an den getauschten Tagen. herkunftTag: woher das Häkchen eines Tages kommt */
-async function tauschSpeichern(p, neu, herkunftTag) {
+async function tauschSpeichern(p, neu, herkunftTag, planlaeufe) {
   const haken = { ...stand.einst.planerledigt };
   for (const [ort, her] of Object.entries(herkunftTag)) { if (stand.einst.planerledigt?.[her]) haken[ort] = true; else delete haken[ort]; }
   await speichern((a) => {
     a.setze('einstellungen', { id: 'plantausch', wert: { ...stand.einst.plantausch, [zeitraum(p).von]: neu } });
     a.setze('einstellungen', { id: 'planerledigt', wert: haken });
+    a.setze('einstellungen', { id: 'planlaeufe', wert: planlaeufe });
   });
 }
 
@@ -717,16 +720,28 @@ const planRoh = (p) => stand.einst.plaene.find((x) => x.name === p.name);
 const tauschVon = (p) => stand.einst.plantausch?.[zeitraum(p).von] || {};
 
 async function tageTauschen(p, a, b) {
-  await tauschSpeichern(p, tausche(planRoh(p), tauschVon(p), a, b), { [a]: b, [b]: a });
+  await tauschSpeichern(p, tausche(planRoh(p), tauschVon(p), a, b), { [a]: b, [b]: a }, laeufeMitnehmen(p, stand.einst.planlaeufe || {}, stand.gesamt.map((l) => l.datum), a, b));
   planZeigen({});
   meldung(`${kurzTag(a)} und ${kurzTag(b)} getauscht.`);
 }
 
 async function tauschZuruecknehmen(p, tage) {
   const alt = tauschVon(p), hier = tage.filter((t) => alt[t.datum]);
-  await tauschSpeichern(p, Object.fromEntries(Object.entries(alt).filter(([d]) => !hier.some((t) => t.datum === d))), Object.fromEntries(hier.map((t) => [alt[t.datum].von, t.datum])));
+  await tauschSpeichern(p, Object.fromEntries(Object.entries(alt).filter(([d]) => !hier.some((t) => t.datum === d))), Object.fromEntries(hier.map((t) => [alt[t.datum].von, t.datum])),
+    ohneTage(stand.einst.planlaeufe, tage[0].datum, tage.at(-1).datum));
   planZeigen({});
   meldung('Die Woche ist wieder wie im Plan.');
+}
+
+/* Einmalig: Vor dieser Fassung blieb ein Lauf beim Tausch an seinem Datum hängen. */
+async function alteTauscheNachziehen() {
+  if (stand.einst.planlaeufe || !stand.einst.plantausch) return;
+  const orte = {}, gelaufen = new Set(stand.gesamt.map((l) => l.datum));
+  for (const roh of stand.einst.plaene || []) {
+    const tausch = tauschVon(roh), im = new Map(alleTage(mitTausch(roh, tausch)).map((t) => [t.datum, t]));
+    for (const [ort, { von }] of Object.entries(tausch)) if (gelaufen.has(von) && im.get(ort)?.km > 0 && !im.get(von)?.km) orte[von] = ort;
+  }
+  await speichern((a) => a.setze('einstellungen', { id: 'planlaeufe', wert: orte }));
 }
 
 /* Lange drücken hebt einen Tag an, dann lässt er sich auf einen anderen ziehen. */
@@ -791,11 +806,11 @@ function planLage() {
 }
 
 function tagInhalt(p, t) {
-  const gelaufen = gelaufenIn(t.datum, t.datum), k = p.kraft?.[t.kraft];
+  const gelaufen = laeufeBei(t.datum), k = p.kraft?.[t.kraft];
   return [
     el('h2', { class: 'plantitel' }, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
     t.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(t.km), 'km')),
-    gelaufen.map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
+    gelaufen.map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen${l.datum === t.datum ? '' : ` am ${kurzTag(l.datum)}`}`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
     abhakbar(t) && el('button', { class: 'knopf haken' + (erledigt(t) ? '' : ' leise'), 'aria-pressed': String(erledigt(t)), onclick: sicher(() => abhaken(t)) }, erledigt(t) ? '✓ Erledigt' : 'Erledigt'),
     t.statt && el('p', { class: 'hinweis' }, `Getauscht, im Plan steht das am ${kurzTag(t.statt)}`),
     t.schritte?.length > 0 && el('ul', null, t.schritte.map((s) => el('li', null, s))),
@@ -823,6 +838,7 @@ function planTagKarte({ p, h, jetzt }) {
           a.setze('einstellungen', { id: 'plaene', wert: stand.einst.plaene.filter((x) => x.name !== p.name) });
           a.setze('einstellungen', { id: 'plantausch', wert: tausch });
           a.setze('einstellungen', { id: 'planerledigt', wert: ohneTage(stand.einst.planerledigt, von, bis) });
+          a.setze('einstellungen', { id: 'planlaeufe', wert: ohneTage(stand.einst.planlaeufe, von, bis) });
         });
         meldung('Plan entfernt.');
         planZeigen({ name: null, woche: null, tag: null });
@@ -841,7 +857,7 @@ function planWochenKarte({ p, w, h, jetzt }) {
       hart.length > 0 && el('b', { class: 'warnung' }, `. Zwei harte Tage hintereinander: ${hart.map((f) => f.map(wochentag).join(' und ')).join(', ')}`),
       getauscht && [' ', el('button', { class: 'textlink', onclick: sicher(() => tauschZuruecknehmen(p, tage)) }, 'Tausch zurücknehmen')]),
     zeilen(el('ul', { class: 'planwoche' }, tage.map((t) => {
-      const l = gelaufenIn(t.datum, t.datum), kern = (t.schritte || []).filter((x) => !/^(Ein|Aus)laufen/.test(x)).join(' · ');
+      const l = laeufeBei(t.datum), kern = (t.schritte || []).filter((x) => !/^(Ein|Aus)laufen/.test(x)).join(' · ');
       return el('li', null, el('button', { class: 'plantagzeile' + (t.datum === h ? ' heutig' : '') + (t.datum === planWahl.tag ? ' offen' : ''), onclick: () => planZeigen({ tag: t.datum === h && p === jetzt ? null : t.datum }) },
         el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
         quer.matches && el('span', { class: 'kurz' }, kern),
@@ -1037,6 +1053,7 @@ window.addEventListener('resize', () => {
 window.addEventListener('hashchange', sicher(() => zeichne()));
 try {
   await laden();
+  await alteTauscheNachziehen();
   await zeichne();
   planAbgleich();
 } catch (e) {

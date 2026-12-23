@@ -91,3 +91,16 @@ export function neueHarteFolgen(plan, geaendert) {
   const alt = new Set(folgen(plan).map((f) => f[0]));
   return folgen(geaendert).filter((f) => !alt.has(f[0]));
 }
+
+/* Ein gelaufener Lauf gehört zur Laufeinheit seines Tages. Wird die mit einem Tag ohne Lauf getauscht, zieht er mit um.
+   `orte`: { Tag des Laufs: Tag, bei dem er im Plan steht }, `laufTage`: alle Tage mit Lauf, `p`: der Plan vor dem Tausch */
+export function laeufeMitnehmen(p, orte, laufTage, a, b) {
+  const tage = nachTag(p), hier = (d) => laufTage.filter((t) => (orte[t] || t) === d), neu = { ...orte };
+  const vonA = hier(a), vonB = hier(b), [laufA, laufB] = [a, b].map((d) => tage.get(d).km > 0);
+  // Bei zwei Laufeinheiten entscheidet das Datum, außer der Lauf ist schon einmal umgezogen.
+  const alle = laufA !== laufB && (laufA ? vonA : vonB).length > 0;
+  for (const [liste, ziel] of [[vonA, b], [vonB, a]]) {
+    for (const t of liste) if (alle || (laufA && laufB && orte[t])) { if (t === ziel) delete neu[t]; else neu[t] = ziel; }
+  }
+  return neu;
+}
