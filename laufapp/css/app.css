@@ -193,6 +193,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .spalte .werte { font-size: .7rem; }
   .spalte table { font-size: .66rem; }
   .spalte th, .spalte td { padding-inline: 1px; }
+  .spalte .strecken span { font-size: .56rem; letter-spacing: -.02em; }
   .spalte .schuh { padding: 7px 9px; column-gap: 6px; }
   .spalte .schuh h2 { font-size: .85rem; }
   .spalte .schuh .gross { font-size: 1.1rem; }
