@@ -174,24 +174,32 @@ export function linie({ titel, punkte, umgekehrt = false, achseY, achseX, ablese
   return r.figur;
 }
 
-/* Punktwolke über der Zeit mit geglätteter Linie; kleine Werte (schnelles Tempo) stehen oben.
-   punkte: [{x, y, farbe, name}], linie: [{x, y}], achseX: [[x, Text]] */
-export function wolke({ titel, punkte, linie: verlauf, achseX, achseY, breite: B, hoehe: H, waehle, gewaehlt }) {
-  const L = 46, R = 14, O = 14, U = 28;
-  const x0 = punkte[0].x, spanne = Math.max(1, punkte.at(-1).x - x0), werte = punkte.map((p) => p.y);
+/* Punktwolke über der Zeit mit geglätteter Linie; kleine Werte (schnelles Tempo) stehen oben. Ältere Punkte erscheinen
+   beim Wischen, die Skala links bleibt stehen. punkte: [{x, y, farbe, name}] und linie: [{x, y}] mit x in Tagen,
+   y = null unterbricht die Linie; achseX: [[x, Text]]; proTag: Breite eines Tages */
+export function wolke({ titel, punkte, linie: verlauf, achseX, achseY, breite, hoehe: H, proTag, waehle }) {
+  const L = 46, O = 14, U = 28, RAND = 18;
+  const x0 = punkte[0].x, werte = punkte.map((p) => p.y), sicht = breite - L;
   const min = Math.floor((Math.min(...werte) - 5) / 15) * 15, max = Math.ceil((Math.max(...werte) + 5) / 15) * 15;
-  const px = (x) => L + 14 + (x - x0) / spanne * (B - L - R - 28), py = (y) => O + (y - min) / (max - min) * (H - O - U);
-  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, class: 'wolke', role: 'img', 'aria-label': titel });
+  const lang = (punkte.at(-1).x - x0) * proTag + 2 * RAND, B = Math.max(sicht, lang);
+  const px = (x) => B - lang + RAND + (x - x0) * proTag, py = (y) => O + (y - min) / (max - min) * (H - O - U);
+  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': titel });
+  const skala = svg('svg', { class: 'skala', width: L, height: H, viewBox: `0 0 ${L} ${H}`, 'aria-hidden': 'true' });
   for (let y = min; y <= max; y += max - min > 90 ? 30 : 15) {
-    g.append(svg('line', { class: 'gitter', x1: L, x2: B - R, y1: py(y), y2: py(y) }), svg('text', { class: 'achse', x: L - 8, y: py(y) + 4.5, 'text-anchor': 'end' }, achseY(y)));
+    g.append(svg('line', { class: 'gitter', x1: 0, x2: B, y1: py(y), y2: py(y) }));
+    skala.append(svg('text', { class: 'achse', x: L - 8, y: py(y) + 4.5, 'text-anchor': 'end' }, achseY(y)));
   }
-  let frei = 0;
-  for (const [x, name] of achseX) if (px(x) >= frei) { g.append(text('achse', px(x), H - 6, name)); frei = px(x) + 44; }
-  g.append(svg('path', { class: 'verlauf', d: verlauf.map((p, i) => `${i ? 'L' : 'M'}${px(p.x).toFixed(1)} ${py(p.y).toFixed(1)}`).join('') }));
-  const gruppen = punkte.map((p, i) => svg('g', { class: 'laufwahl' + (i === gewaehlt ? ' gewaehlt' : ''), onclick: () => {
+  for (const [x, name] of achseX) g.append(text('achse', px(x), H - 6, name));
+  let offen = false;
+  g.append(svg('path', { class: 'verlauf', d: verlauf.map((p) => {
+    const teil = p.y === null ? '' : `${offen ? 'L' : 'M'}${px(p.x).toFixed(1)} ${py(p.y).toFixed(1)}`;
+    offen = p.y !== null;
+    return teil;
+  }).join('') }));
+  const gruppen = punkte.map((p, i) => svg('g', { class: 'laufwahl', onclick: () => {
     gruppen.forEach((a, j) => a.classList.toggle('gewaehlt', i === j));
     waehle(i);
   } }, svg('title', null, p.name), svg('circle', { class: 'treffer', cx: px(p.x), cy: py(p.y), r: 15 }), svg('circle', { class: 'ort', cx: px(p.x), cy: py(p.y), r: 6.5, fill: p.farbe })));
   g.append(...gruppen);
-  return g;
+  return el('div', { class: 'wolke' }, skala, wischen(titel, g));
 }

@@ -911,8 +911,7 @@ function fuellePlan() {
 /* Tempotraining laut Plan zählt nicht als lockerer Lauf, auch wenn keine Notiz dabeisteht. */
 const formLaeufe = () => {
   const hart = new Set(plaeneMitTausch().flatMap(alleTage).filter((t) => t.hart && !/lang/i.test(t.titel)).map((t) => t.datum));
-  const h = heute(), ab = `${Number(h.slice(0, 4)) - 1}${h.slice(4)}`;
-  return st.lockereLaeufe(stand.gesamt, hart).filter((x) => x.datum >= ab);
+  return st.lockereLaeufe(stand.gesamt, hart);
 };
 const formText = (x) => `${datum(x.datum)}: ${km(x.lauf.distanz)} km in ${pace(tempo(x.lauf))} /km bei Puls ${pulsVon(x.lauf)}`;
 
@@ -925,7 +924,7 @@ function formTeile() {
     rolle(3, { class: 'blatt b-tag plantag' }, el('div', { class: 'kopf' }, el('h1', null, 'Form'), el('span', null, 'Test')),
       genug ? [el('p', { class: 'hinweis' }, `Tempo bei Puls ${st.FORMPULS}, letzte 5 lockere Läufe`), el('p', { class: 'gross' }, einheit(pace(neu), '/km')),
         el('h2', { class: 'plantitel' }, urteil), el('p', null, `Die 5 lockeren Läufe davor: ${pace(alt)} /km.`, Math.abs(diff) < 20 && diff !== 0 && ` ${Math.abs(diff)} Sekunden Unterschied können Zufall sein.`)]
-        : el('p', { class: 'leer' }, `Dafür braucht es mindestens 10 lockere Läufe mit Puls aus den letzten 12 Monaten. Bisher sind es ${l.length}.`),
+        : el('p', { class: 'leer' }, `Dafür braucht es mindestens 10 lockere Läufe mit Puls. Bisher sind es ${l.length}.`),
       el('details', null, el('summary', null, 'So wird gerechnet'), el('p', { class: 'hinweis' }, `Jeder lockere Lauf wird auf Puls ${st.FORMPULS} umgerechnet. Läufst du bei gleichem Puls schneller, wirst du fitter. Hitze, Kälte, Hügel, Schnee und müde Beine verschieben einzelne Läufe, deshalb zählt nur die Richtung über Wochen.`),
         el('p', { class: 'hinweis' }, 'Nicht dabei sind Läufe unter 5 km, mit Puls über 160, langsamer als 7:15 /km und alles, was nach Notiz oder Plan Tempotraining war.')),
       l.length > 0 && [el('h2', null, laeufeText(l.length) + ' gewertet'), el('ul', { class: 'liste formliste' }, [...l].reverse().map((x) => el('li', null, el('a', { class: 'zeile', href: laufZiel(x.lauf) },
@@ -941,11 +940,13 @@ function fuelleForm() {
   if (!platz) return;
   if (l.length < 2) { platz.replaceChildren(el('p', { class: 'leer' }, 'Noch zu wenige lockere Läufe mit Puls.')); return; }
   const tag = (iso) => Math.round(ausIso(iso).getTime() / 864e5), p = l.map((x) => ({ x: tag(x.datum), y: x.form, farbe: schuhFarbe(schuheVon(x.lauf)[0]), name: formText(x) }));
-  const kurve = [];
-  for (let x = p[0].x; x < p.at(-1).x; x += 3) kurve.push({ x, y: st.glaette(p, x) });
-  kurve.push({ x: p.at(-1).x, y: st.glaette(p, p.at(-1).x) });
+  // Wo wochenlang kein Lauf liegt, gibt es auch keine Linie.
+  const kurve = [], stelle = (x) => kurve.push({ x, y: p.find((q) => q.x >= x).x - p.findLast((q) => q.x <= x).x <= 45 ? st.glaette(p, x) : null });
+  for (let x = p[0].x; x < p.at(-1).x; x += 3) stelle(x);
+  stelle(p.at(-1).x);
   const monate = st.monate(stand.laeufe, heute()).filter((m) => m.ab > l[0].datum).map((m) => [tag(m.ab), monatKurz(m.ab)]);
   platz.replaceChildren(wolke({ titel: `Tempo bei Puls ${st.FORMPULS} über die Zeit`, punkte: p, linie: kurve, achseX: monate, achseY: pace, breite: platz.clientWidth, hoehe: quer.matches ? platz.clientHeight : 300,
+    proTag: (platz.clientWidth - 46) / 30.4 / (quer.matches ? 6 : 4),
     waehle: (i) => { document.getElementById('formgenau').textContent = `${formText(l[i])}, umgerechnet ${pace(l[i].form)}`; } }));
 
   const band = document.getElementById('platz-form');
@@ -956,8 +957,8 @@ function fuelleForm() {
   const karte = document.querySelector('.formseite .b-tag'), links = karte.offsetLeft + karte.offsetWidth + 4, rechts = 14;
   const genau = el('span', { class: 'genau', 'aria-live': 'polite' }, 'Höher ist schneller');
   band.replaceChildren(el('div', { class: 'dkopf' }, el('h2', null, `Tempo bei Puls ${st.FORMPULS} pro Monat`), genau),
-    huegel({ titel: 'Form pro Monat', hoehe: band.clientHeight, links, rechts, schritt: Math.max(46, (band.clientWidth - links - rechts) / w.length), zeige: (v) => pace(langsam - v),
-      werte: w.map((x) => ({ wert: langsam - x.form, name: monatKurz(x.ab) })), waehle: (i) => { genau.textContent = `${monatJahr(w[i].ab)}: ${pace(w[i].form)} /km, ${laeufeText(w[i].anzahl)}`; } }));
+    huegel({ titel: 'Form pro Monat', hoehe: band.clientHeight, links, rechts, schritt: Math.max(46, (band.clientWidth - links - rechts) / Math.min(6, w.length)), zeige: (v) => pace(langsam - v),
+      werte: w.map((x, i) => ({ wert: langsam - x.form, name: monatKurz(x.ab).slice(0, 3) + ((w[i - 1]?.ab || heute()).slice(0, 4) === x.ab.slice(0, 4) ? '' : ' ' + x.ab.slice(2, 4)) })), waehle: (i) => { genau.textContent = `${monatJahr(w[i].ab)}: ${pace(w[i].form)} /km, ${laeufeText(w[i].anzahl)}`; } }));
 }
 
 /* ---------- Seiten zum Wischen ---------- */

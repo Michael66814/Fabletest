@@ -212,6 +212,9 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .plantag .formliste { padding: 0; }
 .plantag .formliste li { margin: 0; }
 .formliste .zeile { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--linie); text-decoration: none; font-size: .9em; }
+.wolke { display: flex; }
+.wolke .skala { flex: none; }
+.wolke .wisch { flex: 1; min-width: 0; margin: 0; padding: 0; }
 .wolke .gitter { stroke: var(--linie); }
 .wolke .achse { font-size: 13px; fill: var(--leise); }
 .wolke .verlauf { fill: none; stroke: #0b7a5b; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
