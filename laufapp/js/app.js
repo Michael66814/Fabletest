@@ -9,7 +9,6 @@ import { leseDateien, ausTabelle, heute } from './import.js';
 const inhalt = document.getElementById('inhalt');
 const stand = { laeufe: [], schuhe: [], einst: {}, reihe: [] };
 let entwurf = null;   // eingelesene, noch nicht übernommene Läufe
-let gezeigt = 60;     // Länge der Laufliste
 const quer = matchMedia('(orientation: landscape) and (min-width: 640px)'); // wie in app.css
 
 async function laden() {
@@ -73,7 +72,12 @@ function ansichtLaeufe(filter) {
   if (filter) {
     const id = filter === 'ohne' ? null : filter;
     liste = liste.filter((l) => (schuhName(l.schuhId) ? l.schuhId : null) === id);
-    kopf = [zurueck('#/schuhe', 'Schuhe'), el('h1', null, id ? schuhName(id) || 'Schuh' : 'Läufe ohne Schuh')];
+    const e = st.schuhKm(stand.schuhe, stand.laeufe).schuhe.find((x) => x.schuh.id === id);
+    const rest = e?.schuh.grenzeKm && !e.schuh.weg ? e.schuh.grenzeKm - e.distanz / 1000 : null;
+    kopf = [zurueck('#/schuhe', 'Schuhe'),
+      el('div', { class: 'kopf' }, el('h1', null, id ? e?.schuh.name || 'Schuh' : 'Läufe ohne Schuh'), e && el('a', { class: 'knopf klein', href: '#/schuh/' + id }, 'Bearbeiten')),
+      e && el('div', { class: 'kacheln' }, kachel('Gelaufen', einheit(km(e.distanz), 'km')), kachel('Läufe', String(e.anzahl)),
+        rest !== null && kachel(rest > 0 ? `Noch bis ${e.schuh.grenzeKm} km` : `Über ${e.schuh.grenzeKm} km`, einheit(km(Math.abs(rest) * 1000, 0), 'km')))];
   } else {
     const h = heute();
     const seit = (ab) => km(st.summe(liste.filter((l) => l.datum >= ab)).distanz);
@@ -92,7 +96,7 @@ function ansichtLaeufe(filter) {
   }
   const teile = [];
   let monat = '', ul = null;
-  for (const l of liste.slice(0, gezeigt)) {
+  for (const l of liste) {
     if (l.datum.slice(0, 7) !== monat) {
       monat = l.datum.slice(0, 7);
       const summe = st.summe(liste.filter((x) => x.datum.startsWith(monat)));
@@ -101,15 +105,16 @@ function ansichtLaeufe(filter) {
     }
     ul.append(laufZeile(l));
   }
-  if (liste.length > gezeigt) teile.push(el('button', { class: 'knopf leise breit', onclick: () => { gezeigt += 200; zeichne(false); } }, 'Ältere Läufe zeigen'));
   return [kopf, teile];
 }
+
+let herkunft = ['#/laeufe', 'Läufe']; // Liste, aus der ein Lauf geöffnet wurde
 
 async function ansichtLauf(id) {
   const l = stand.laeufe.find((x) => x.id === id);
   if (!l) return [zurueck('#/laeufe', 'Läufe'), el('p', { class: 'leer' }, 'Diesen Lauf gibt es nicht mehr.')];
   const daten = l.hatSpur ? await db.hole('spuren', id) : null;
-  const teile = [zurueck('#/laeufe', 'Läufe'),
+  const teile = [zurueck(...herkunft),
     el('h1', { class: 'datum' }, datumLang(l.datum), l.zeit && el('span', null, l.zeit + ' Uhr')),
     el('p', { class: 'gross' }, einheit(km(l.distanz, 2), 'km')),
     el('div', { class: 'kacheln' }, kachel('Zeit', dauer(l.dauer)), kachel('Pace', einheit(pace(tempo(l)), '/km')),
@@ -246,15 +251,22 @@ const wochenDiagramm = (hoehe) => {
     werte: w.map((x, i) => ({ wert: x.distanz / 1000, name: (w.length - 1 - i) % 2 ? '' : tagMonat(x.ab) })) }));
 };
 
+let jahrZurueck = 0; // so viele Monate ist „Dein Jahr“ hochgescrollt
+
 function jahrDiagramm(breite, hoehe) {
-  const h = heute(), m = st.monate(stand.laeufe, h, 12);
-  return punktejahr({ breite, hoehe, heute: h, monate: m.map((x) => ({ ...x, name: monatKurz(x.ab) })),
+  const h = heute(), m = st.monate(stand.laeufe, h);
+  const gescrollt = (n) => {
+    jahrZurueck = Math.max(0, n);
+    const ort = document.getElementById('zeitraum');
+    if (ort) ort.textContent = jahrZeitraum();
+  };
+  return punktejahr({ breite, hoehe, heute: h, zurueck: jahrZurueck, gescrollt, monate: m.map((x) => ({ ...x, name: monatKurz(x.ab) })),
     punkte: stand.laeufe.filter((l) => l.datum >= m[0].ab).map((l) => ({ datum: l.datum, distanz: l.distanz, farbe: schuhFarbe(l.schuhId), ziel: '#/lauf/' + l.id,
       name: `${datum(l.datum)}, ${km(l.distanz, 2)} km, ${schuhName(l.schuhId) || 'kein Schuh'}` })) });
 }
 
 function jahrZeitraum() {
-  const m = st.monate([], heute(), 12), [a, b] = [monatJahr(m[0].ab), monatJahr(m[11].ab)];
+  const n = Math.round(jahrZurueck), m = st.monate([], heute(), 12 + n), [a, b] = [monatJahr(m[0].ab), monatJahr(m[11].ab)];
   return `${a.slice(-4) === b.slice(-4) ? a.slice(0, -5) : a} bis ${b}`;
 }
 
@@ -278,7 +290,7 @@ function ansichtStatistik() {
     el('div', { class: 'kacheln' }, kachel('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
       kachel('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')),
       laufzeit(gesamt.dauer)),
-    el('h2', null, 'Dein Jahr'), el('p', { class: 'hinweis' }, jahrZeitraum()), jahrDiagramm(breite, 340),
+    el('h2', null, 'Dein Jahr'), el('p', { class: 'hinweis', id: 'zeitraum' }, jahrZeitraum()), jahrDiagramm(breite, 340),
     wochenDiagramm(170),
     diagramm('Kilometer pro Monat', m, monatJahr, (o) => saeulen({ ...o, hoehe: 170, schritt: 34, werte: m.map((x) => ({ wert: x.distanz / 1000, name: monatKurz(x.ab) })) })),
     el('h2', null, 'Läufe nach Strecke'), streckenKacheln(),
@@ -292,13 +304,13 @@ function ansichtSchuhe() {
   const karte = ({ schuh: s, distanz, anzahl, zuletzt }) => {
     const anteil = s.grenzeKm ? distanz / 1000 / s.grenzeKm : 0;
     return el('li', { class: 'schuh' + (s.weg ? ' weg' : '') },
-      el('div', { class: 'kopf' }, el('h2', null, s.name), el('a', { class: 'knopf leise klein', href: '#/schuh/' + s.id, 'aria-label': s.name + ' bearbeiten' }, 'Ändern')),
+      el('div', { class: 'kopf' }, el('h2', null, el('a', { class: 'ganz', href: '#/laeufe/' + s.id }, s.name, el('span', { class: 'pfeil' }, ' ›')))),
       el('p', { class: 'gross' }, einheit(km(distanz), 'km')),
       s.grenzeKm && !s.weg && [
         el('div', { class: 'balken-rahmen' + (anteil >= 1 ? ' voll' : '') }, el('div', { stil: { width: Math.min(100, anteil * 100) + '%', background: anteil < 1 && schuhFarbe(s.id) } })),
         el('p', { class: 'hinweis' }, anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km über ${s.grenzeKm} km`
           : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km bis ${s.grenzeKm} km`)],
-      el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/' + s.id }, laeufeText(anzahl)), zuletzt && `, zuletzt ${datumKurz(zuletzt)}`,
+      el('p', { class: 'hinweis' }, laeufeText(anzahl), zuletzt && `, zuletzt ${datumKurz(zuletzt)}`,
         s.startKm > 0 && `, davor schon ${s.startKm.toLocaleString('de-DE')} km`, stand.einst.schuh === s.id && ' · Standardschuh', s.weg && ' · ausgemustert'));
   };
   return [el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), el('a', { class: 'knopf klein', href: '#/schuh/neu' }, 'Neuer Schuh')),
@@ -328,9 +340,9 @@ function ansichtSchuhFormular(id) {
       else if (stand.einst.schuh === s.id) a.loesche('einstellungen', 'schuh');
     });
     meldung('Schuh gespeichert.');
-    gehe('#/schuhe');
+    gehe(alt ? '#/laeufe/' + alt.id : '#/schuhe');
   });
-  return [zurueck('#/schuhe', 'Schuhe'), el('h1', null, alt ? 'Schuh ändern' : 'Neuer Schuh'),
+  return [alt ? zurueck('#/laeufe/' + alt.id, alt.name) : zurueck('#/schuhe', 'Schuhe'), el('h1', null, alt ? 'Schuh bearbeiten' : 'Neuer Schuh'),
     el('form', { onsubmit: absenden }, feld('Name', f.name),
       feld('Kilometer vor dem ersten Lauf in der App', f.start, 'Nur Kilometer, die nicht als Lauf in der App stehen. Sonst zählen sie doppelt.'),
       feld('Grenze in km', f.grenze, 'Ab hier erinnert dich die App ans Wechseln. Leer lassen für keine Grenze.'),
@@ -475,7 +487,7 @@ function kurzeLaufliste() {
   const teile = [];
   let monat = heute().slice(0, 7), ul = el('ul', { class: 'liste' });
   teile.push(ul);
-  for (const l of stand.laeufe.slice(0, gezeigt)) {
+  for (const l of stand.laeufe) {
     if (l.datum.slice(0, 7) !== monat) { // Die Summe des laufenden Monats steht schon über der Liste.
       monat = l.datum.slice(0, 7);
       ul = el('ul', { class: 'liste' });
@@ -485,16 +497,15 @@ function kurzeLaufliste() {
       punkt(l.schuhId), el('span', { class: 'wann' }, el('span', { class: 'wtag' }, wochentag(l.datum) + ' '), tagMonat(l.datum)), el('b', null, km(l.distanz, 2)),
       el('span', { class: 'zeit' }, dauer(l.dauer)), el('span', { class: 'pace' }, pace(tempo(l))))));
   }
-  if (stand.laeufe.length > gezeigt) teile.push(el('button', { class: 'knopf leise breit', onclick: () => { gezeigt += 200; zeichne(false); } }, 'Ältere Läufe zeigen'));
   return teile;
 }
 
 function kurzerSchuh({ schuh: s, distanz, anzahl, zuletzt }) {
   const anteil = s.grenzeKm ? distanz / 1000 / s.grenzeKm : 0;
   return el('li', { class: 'kurzschuh' + (s.weg ? ' weg' : '') },
-    el('a', { class: 'zeile', href: '#/schuh/' + s.id, 'aria-label': s.name + ' bearbeiten' }, el('b', null, s.name, el('span', { class: 'pfeil' }, ' ›')), el('b', { class: 'km' }, km(distanz) + ' km')),
+    el('a', { class: 'zeile ganz', href: '#/laeufe/' + s.id }, el('b', null, s.name, el('span', { class: 'pfeil' }, ' ›')), el('b', { class: 'km' }, km(distanz) + ' km')),
     el('div', { class: 'balken-rahmen' }, el('div', { stil: { width: (s.grenzeKm ? Math.max(3, Math.min(100, anteil * 100)) : 100) + '%', background: anteil >= 1 && !s.weg ? 'var(--voll)' : schuhFarbe(s.id) } })),
-    el('div', { class: 'zeile unten' }, el('span', null, el('a', { href: '#/laeufe/' + s.id }, laeufeText(anzahl)), zuletzt && `, zuletzt ${tagMonat(zuletzt)}`),
+    el('div', { class: 'zeile unten' }, el('span', null, laeufeText(anzahl), zuletzt && `, zuletzt ${tagMonat(zuletzt)}`),
       el('span', null, s.weg ? 'ausgemustert' : !s.grenzeKm ? '' : anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km drüber` : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km`)));
 }
 
@@ -510,7 +521,7 @@ function ansichtUebersicht() {
         rolle(0, {}, kurzeLaufliste()), jahresTabelle(false), wochenDiagramm(142)]
         : el('div', { class: 'leer' }, el('p', null, 'Noch keine Läufe. Hol sie aus einer Garmin-Datei oder deiner Tabelle, oder trag einen Lauf von Hand ein.'),
           el('a', { class: 'knopf', href: '#/daten' }, 'Läufe importieren'))),
-    el('div', { class: 'blatt b-jahr' }, el('div', { class: 'kopf' }, el('h1', null, 'Dein Jahr'), el('span', null, jahrZeitraum())), el('div', { class: 'platz', id: 'platz-jahr' })),
+    el('div', { class: 'blatt b-jahr' }, el('div', { class: 'kopf' }, el('h1', null, 'Dein Jahr'), el('span', { id: 'zeitraum' }, jahrZeitraum())), el('div', { class: 'platz', id: 'platz-jahr' })),
     rolle(1, { class: 'blatt b-schuhe' }, el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), el('a', { class: 'textknopf', href: '#/schuh/neu' }, 'Neuer Schuh')),
       schuhe.length ? el('ul', { class: 'liste' }, schuhe.map(kurzerSchuh)) : el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.'),
       ohne.anzahl > 0 && el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/ohne' }, laeufeText(ohne.anzahl)), ` (${km(ohne.distanz)} km) ohne Schuh.`),
@@ -524,7 +535,7 @@ function ansichtUebersicht() {
 /* Zeichnet, was die fertige Größe der Übersicht braucht. */
 function fuelleUebersicht() {
   const jahr = document.getElementById('platz-jahr'), monate = document.getElementById('platz-monate');
-  jahr.replaceChildren(jahrDiagramm(jahr.clientWidth, jahr.clientHeight));
+  jahr.replaceChildren(...jahrDiagramm(jahr.clientWidth, jahr.clientHeight));
   if (!monate) return;
   const m = st.monate(stand.laeufe, heute());
   // Die Hügel laufen hinter der Laufliste weiter; der älteste Monat lässt sich bis neben sie wischen.
@@ -549,6 +560,9 @@ async function zeichne(nachOben = true) {
   const alles = quer.matches && !wert && [ansichtLaeufe, ansichtStatistik, ansichtSchuhe].includes(ansicht);
   const teile = alles ? ansichtUebersicht() : await ansicht(wert && decodeURIComponent(wert));
   if (dieser !== lauf) return; // inzwischen wurde weitergeblättert
+  if (name === 'strecke') herkunft = [location.hash, 'Läufe nach Strecke'];
+  else if (name === 'laeufe' && wert) herkunft = [location.hash, schuhName(wert) || 'Läufe ohne Schuh'];
+  else if (ansicht === ansichtLaeufe || alles) herkunft = ['#/laeufe', 'Läufe'];
   const vorher = [...gescrollt];
   inhalt.classList.toggle('uebersicht', alles);
   inhalt.replaceChildren(...[teile].flat(Infinity).filter(Boolean));

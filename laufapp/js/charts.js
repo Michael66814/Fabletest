@@ -71,17 +71,18 @@ export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle 
   return w;
 }
 
-/* Jeder Lauf der letzten 12 Monate als Punkt: Zeile = Monat, Spalte = Tag, Fläche = Distanz.
-   monate: [{ab, distanz}], heute als letzter; punkte: [{datum, distanz, farbe, ziel, name}] */
-export function punktejahr({ monate, punkte, heute, breite: B, hoehe }) {
+/* Jeder Lauf als Punkt: Zeile = Monat, Spalte = Tag, Fläche = Distanz. 12 Monate sind zu sehen, ältere
+   erscheinen beim Hochscrollen. `zurueck` = so viele Monate ist schon hochgescrollt; `gescrollt` meldet
+   diese Zahl. monate: [{ab, name, distanz}], heute als letzter; punkte: [{datum, distanz, farbe, ziel, name}] */
+export function punktejahr({ monate, punkte, heute, breite: B, hoehe, zurueck = 0, gescrollt }) {
   const X0 = B < 360 ? 46 : 60, RE = B < 360 ? 40 : 58, FUSS = 24;
-  const z = Math.max(20, Math.min(40, (hoehe - FUSS) / 12)), H = z * 12 + FUSS;
+  const z = Math.max(20, Math.min(40, (hoehe - FUSS) / 12)), H = z * monate.length;
   const dx = (B - X0 - RE) / 30, x = (tag) => X0 + (tag - 1) * dx, y = (i) => z * (i + 0.5);
   const mass = Math.min(z * 0.09, dx * 0.2);
-  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, class: 'punktejahr', role: 'img', 'aria-label': 'Alle Läufe der letzten 12 Monate' });
+  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, class: 'punktejahr', role: 'img', 'aria-label': 'Alle Läufe nach Monat und Tag' });
   monate.forEach((m, i) => {
     const jahr = Number(m.ab.slice(0, 4)), monat = Number(m.ab.slice(5, 7));
-    g.append(svg('text', { class: 'monatsname' + (i === 11 ? ' jetzt' : ''), x: 0, y: y(i) + 5 }, m.name));
+    g.append(svg('text', { class: 'monatsname' + (i === monate.length - 1 ? ' jetzt' : ''), x: 0, y: y(i) + 5 }, m.name));
     for (let t = 1; t <= new Date(jahr, monat, 0).getDate(); t++) {
       const tag = m.ab.slice(0, 8) + String(t).padStart(2, '0');
       g.append(svg('circle', { class: tag === heute ? 'heute' : 'tagespunkt', cx: x(t), cy: y(i), r: tag === heute ? Math.min(5, dx * 0.36) : tag > heute ? 1 : 1.8 }));
@@ -95,11 +96,21 @@ export function punktejahr({ monate, punkte, heute, breite: B, hoehe }) {
     const ort = { cx: x(Number(p.datum.slice(8, 10))), cy: y(i) };
     g.append(svg('a', { href: p.ziel, tabindex: -1 }, svg('title', null, p.name),
       svg('circle', { class: 'treffer', ...ort, r: Math.max(dx / 2, 9) }),
-      svg('circle', { class: 'laufpunkt', ...ort, r: Math.max(2.5, Math.sqrt(p.distanz / 1000) * mass), fill: p.farbe })));
+      svg('circle', { class: 'laufpunkt', ...ort, r: Math.min(z / 2, Math.max(2.5, Math.sqrt(p.distanz / 1000) * mass)), fill: p.farbe })));
   }
-  for (const t of B < 360 ? [1, 10, 20, 31] : [1, 5, 10, 15, 20, 25, 31]) g.append(text('tagname', x(t), H - 5, t + '.'));
-  g.append(svg('text', { class: 'tagname', x: B, y: H - 5, 'text-anchor': 'end' }, 'km'));
-  return g;
+  const fuss = svg('svg', { width: B, height: FUSS, viewBox: `0 0 ${B} ${FUSS}`, class: 'punktejahr', 'aria-hidden': 'true' },
+    (B < 360 ? [1, 10, 20, 31] : [1, 5, 10, 15, 20, 25, 31]).map((t) => text('tagname', x(t), FUSS - 5, t + '.')),
+    svg('text', { class: 'tagname', x: B, y: FUSS - 5, 'text-anchor': 'end' }, 'km'));
+  const weit = (monate.length - 12) * z;
+  const fenster = el('div', { class: 'jahrfenster', tabindex: 0, role: 'group', 'aria-label': 'Dein Jahr, nach oben scrollen für ältere Monate',
+    stil: { height: z * 12 + 'px' }, onscroll: () => gescrollt((weit - fenster.scrollTop) / z) }, g);
+  // Nach dem Wischen auf ganzen Monaten stehen bleiben
+  fenster.addEventListener('scrollend', () => {
+    const ziel = Math.max(0, weit - Math.round((weit - fenster.scrollTop) / z) * z);
+    if (Math.abs(ziel - fenster.scrollTop) > 1) fenster.scrollTo({ top: ziel, behavior: 'smooth' });
+  });
+  requestAnimationFrame(() => { fenster.scrollTop = weit - zurueck * z; });
+  return [fenster, fuss];
 }
 
 /* punkte: [{x, y}], y darf null sein (Lücke). umgekehrt: kleiner Wert oben, z. B. beim Tempo */

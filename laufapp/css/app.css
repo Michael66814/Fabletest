@@ -112,6 +112,11 @@ td:last-child { overflow-wrap: anywhere; }
 .saeule.jetzt .balken { fill: var(--akzent); }
 .saeule text { font-size: 12.5px; fill: var(--leise); }
 .saeule.jetzt text, .saeule.gewaehlt text { fill: var(--text); font-weight: 700; }
+.jahrfenster { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.jahrfenster::-webkit-scrollbar { display: none; }
+.ganz { text-decoration: none; }
+.ganz::after { content: ''; position: absolute; inset: 0; }
+.schuh, .kurzschuh { position: relative; }
 .punktejahr { display: block; max-width: 100%; }
 .punktejahr text { font-size: 14px; fill: var(--text); }
 .punktejahr .monatsname.jetzt { font-weight: 750; }
