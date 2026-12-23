@@ -54,7 +54,10 @@ const kachel = (titel, wert) => el('div', { class: 'kachel' }, el('span', null, 
 const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + (quer.matches && ['#/laeufe', '#/statistik', '#/schuhe', '#/plan', '#/form'].includes(ziel) ? 'Übersicht' : text));
 
 const FARBEN = ['#0b7a5b', '#6a4be0', '#f0702a', '#1c7ed6', '#c2307a', '#a67c00', '#37474f', '#d6336c'];
-const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id); return i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]; };
+const WAHLFARBEN = { '#0b7a5b': 'Grün', '#6aa31a': 'Hellgrün', '#0fa3b1': 'Türkis', '#1c7ed6': 'Blau', '#6a4be0': 'Violett', '#c2307a': 'Pink',
+  '#d92d20': 'Rot', '#f0702a': 'Orange', '#e0a800': 'Gelb', '#a67c00': 'Ocker', '#8d5524': 'Braun', '#37474f': 'Dunkelgrau' };
+// Ohne eigene Wahl bekommt jeder Schuh eine Farbe nach der Reihenfolge des ersten Laufs.
+const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id), eigene = stand.schuhe.find((s) => s.id === id)?.farbe; return eigene || (i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]); };
 const punkt = (id) => el('i', { class: 'farbe', stil: { background: schuhFarbe(id) } });
 const schuheVon = (l) => [...new Set((l.teile || [l]).map((t) => (schuhName(t.schuhId) ? t.schuhId : null)))];
 /* Farbpunkt eines Laufs, nach Schuhen geteilt */
@@ -405,11 +408,21 @@ function ansichtSchuhFormular(id) {
     grenze: el('input', { type: 'number', min: 0, max: 20000, inputmode: 'numeric', value: alt ? alt.grenzeKm || '' : 800 }),
     standard: el('input', { type: 'checkbox', checked: alt ? stand.einst.schuh === alt.id : !stand.schuhe.length })
   };
+  let farbe = alt ? schuhFarbe(alt.id) : FARBEN[stand.schuhe.length % FARBEN.length];
+  const doppelt = el('small', { 'aria-live': 'polite' });
+  const farbeWaehlen = (x) => {
+    farbe = x;
+    const andere = stand.schuhe.filter((s) => s.id !== alt?.id && schuhFarbe(s.id) === x).map((s) => s.name);
+    doppelt.textContent = andere.length ? `Diese Farbe hat auch ${andere.join(' und ')}.` : '';
+  };
+  farbeWaehlen(farbe);
+  const farben = el('fieldset', { class: 'feld farbwahl' }, el('legend', null, 'Farbe'), el('div', null, [...new Set([...Object.keys(WAHLFARBEN), farbe])].map((x) =>
+    el('label', { title: WAHLFARBEN[x] || 'Bisherige Farbe' }, el('input', { type: 'radio', name: 'farbe', value: x, checked: x === farbe, 'aria-label': WAHLFARBEN[x] || 'Bisherige Farbe', onchange: () => farbeWaehlen(x) }), el('i', { stil: { background: x } })))), doppelt);
   const ablegen = (weg) => sicher(async () => {
     const name = f.name.value.trim().replace(/\s+/g, ' ');
     if (!name) throw new Error('Der Schuh braucht einen Namen.');
     if (stand.schuhe.some((s) => s.id !== alt?.id && s.name.toLowerCase() === name.toLowerCase())) throw new Error(`„${name}“ gibt es schon.`);
-    const s = { id: alt?.id || db.neueId(), name, startKm: Number(f.start.value) || 0, grenzeKm: Number(f.grenze.value) || null, weg };
+    const s = { id: alt?.id || db.neueId(), name, startKm: Number(f.start.value) || 0, grenzeKm: Number(f.grenze.value) || null, weg, farbe };
     await speichern((a) => {
       a.setze('schuhe', s);
       if (f.standard.checked && !s.weg) a.setze('einstellungen', { id: 'schuh', wert: s.id });
@@ -419,7 +432,7 @@ function ansichtSchuhFormular(id) {
     gehe(alt ? '#/laeufe/' + alt.id : '#/schuhe');
   });
   return [alt ? zurueck('#/laeufe/' + alt.id, alt.name) : zurueck('#/schuhe', 'Schuhe'), el('h1', null, alt ? 'Schuh bearbeiten' : 'Neuer Schuh'),
-    el('form', { onsubmit: ablegen(!!alt?.weg) }, feld('Name', f.name),
+    el('form', { onsubmit: ablegen(!!alt?.weg) }, feld('Name', f.name), farben,
       feld('Kilometer vor dem ersten Lauf in der App', f.start, 'Nur Kilometer, die nicht als Lauf in der App stehen. Sonst zählen sie doppelt.'),
       feld('Grenze in km', f.grenze, 'Ab hier erinnert dich die App ans Wechseln. Leer lassen für keine Grenze.'),
       !alt?.weg && el('label', { class: 'haken' }, f.standard, 'Für neue Läufe vorschlagen'),
@@ -811,7 +824,7 @@ function tagInhalt(p, t) {
     el('h2', { class: 'plantitel' }, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
     t.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(t.km), 'km')),
     gelaufen.map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen${l.datum === t.datum ? '' : ` am ${kurzTag(l.datum)}`}`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
-    abhakbar(t) && el('button', { class: 'knopf haken' + (erledigt(t) ? '' : ' leise'), 'aria-pressed': String(erledigt(t)), onclick: sicher(() => abhaken(t)) }, erledigt(t) ? '✓ Erledigt' : 'Erledigt'),
+    abhakbar(t) && el('button', { class: 'knopf abhaken' + (erledigt(t) ? '' : ' leise'), 'aria-pressed': String(erledigt(t)), onclick: sicher(() => abhaken(t)) }, erledigt(t) ? '✓ Erledigt' : 'Erledigt'),
     t.statt && el('p', { class: 'hinweis' }, `Getauscht, im Plan steht das am ${kurzTag(t.statt)}`),
     t.schritte?.length > 0 && el('ul', null, t.schritte.map((s) => el('li', null, s))),
     k && [el('h2', null, k.name), zweispaltig(k.uebungen, 'uebungen')],

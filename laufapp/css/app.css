@@ -201,7 +201,15 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .planliste li { margin: 0; }
 .erinnerung { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 8px; padding: 5px 6px 5px 12px; border-radius: 12px; background: #ffe2c6; color: #5f2d05; font-size: .88em; }
 .erinnerung button { min-height: 34px; padding: 4px 12px; border: 0; border-radius: 9px; background: #fff; color: #5f2d05; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.haken { margin: 0 0 12px; }
+.abhaken { margin: 0 0 12px; }
+.farbwahl { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
+.farbwahl legend { padding: 0; font-weight: 600; font-size: .92rem; margin-bottom: 5px; }
+.farbwahl div { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -5px; }
+.farbwahl label { position: relative; width: 48px; height: 48px; cursor: pointer; }
+.farbwahl input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.farbwahl i { display: block; width: 36px; height: 36px; margin: 6px; border-radius: 50%; }
+.farbwahl input:checked + i { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--text); }
+.farbwahl input:focus-visible + i { outline: 3px solid var(--akzent); outline-offset: 7px; }
 .warnung:not(.knopf) { color: #8a3d00; font-weight: 650; }
 .textlink { padding: 2px 4px; border: 0; background: none; color: var(--akzent); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
 .planwoche { position: relative; }

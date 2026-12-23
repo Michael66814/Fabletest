@@ -1,6 +1,6 @@
 /* Hält die App offline bereit. Mit Netz wird immer zuerst die aktuelle Fassung geladen. */
 // Kennung aus dem Inhalt aller Dateien. Ändert sie sich, holt sich die App die neue Fassung; `npm test` prüft sie.
-const LAGER = 'laufbuch-45953d';
+const LAGER = 'laufbuch-0b146d';
 const DATEIEN = [
   './', 'css/app.css', 'css/huegel.svg', 'fonts/schibsted-grotesk.woff2', 'manifest.webmanifest', 'icons/icon.svg',
   'icons/morgen-192.png', 'icons/morgen-512.png', 'icons/morgen-voll-192.png', 'icons/morgen-voll-512.png',
