@@ -56,7 +56,7 @@ ul.liste { list-style: none; margin: 0; padding: 0; }
 .knopf { display: inline-block; min-height: 48px; padding: 12px 20px; border: 1px solid transparent; border-radius: 12px; background: var(--akzent); color: var(--auf-akzent); font: inherit; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer; }
 .knopf.leise { background: transparent; border-color: var(--linie); color: var(--text); }
 .knopf.warnung { background: var(--voll); color: var(--grund); }
-.knopf.klein { min-height: 40px; padding: 7px 14px; flex: none; }
+.knopf.klein { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 7px 14px; flex: none; }
 .knopf.breit { display: block; width: 100%; margin: 10px 0; }
 .knoepfe { display: flex; gap: 10px; margin-top: 24px; }
 .knoepfe > * { flex: 1; }
@@ -125,3 +125,68 @@ td:last-child { overflow-wrap: anywhere; }
 dialog { border: 1px solid var(--linie); border-radius: 16px; background: var(--flaeche); color: var(--text); padding: 20px; max-width: min(90vw, 420px); }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 @media (prefers-reduced-motion: reduce) { #meldung { transition: none; } }
+
+/* Querformat: Menü links, Läufe, Statistik und Schuhe nebeneinander (Bedingung auch in app.js) */
+.nur-quer { display: none !important; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .nur-quer { display: grid !important; }
+  .nur-hoch { display: none !important; }
+  body { --leiste: calc(68px + env(safe-area-inset-left)); padding-left: var(--leiste); }
+  main { padding-bottom: 24px; padding-right: calc(16px + env(safe-area-inset-right)); }
+  #menue { inset: 0 auto 0 0; width: var(--leiste); flex-direction: column; justify-content: flex-start; gap: 6px; border-top: 0; border-right: 1px solid var(--linie); padding: calc(10px + env(safe-area-inset-top)) 0 0 env(safe-area-inset-left); }
+  #menue a { flex: none; max-width: none; font-size: .7rem; padding: 8px 2px; }
+  #meldung { bottom: 16px; }
+  .karte svg { max-height: calc(100vh - 48px); }
+
+  .uebersicht { max-width: none; height: 100vh; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .spalte { overflow-y: auto; padding: 10px 12px 20px; }
+  .spalte + .spalte { border-left: 1px solid var(--linie); }
+  .spalte h1 { font-size: 1.2rem; margin-bottom: 8px; }
+  .spalte h2 { font-size: .98rem; margin-top: 18px; }
+  .spalte .kopf { margin-bottom: 8px; min-height: 34px; }
+  .spalte .kopf h1 { margin: 0; }
+  .spalte .knopf.klein { min-height: 34px; padding: 5px 11px; font-size: .85rem; border-radius: 10px; }
+  .spalte .gross { font-size: 1.7rem; margin-bottom: 8px; }
+  .spalte .gross small { font-size: .85rem; }
+  .spalte .hinweis { font-size: .8rem; margin-bottom: 4px; }
+  .spalte .kacheln { margin-bottom: 10px; }
+  .spalte .kachel { flex-basis: 0; min-width: 0; padding: 6px 8px; }
+  .spalte .kachel span { font-size: .7rem; white-space: nowrap; }
+  .spalte .kachel b { font-size: 1.02rem; white-space: nowrap; }
+  .spalte .monat { margin: 10px 0 4px; }
+  .spalte .monat span { font-size: .8rem; }
+  .spalte .lauf { grid-template-columns: 26px minmax(70px, auto) 1fr; gap: 8px; padding: 6px 0; }
+  .spalte .tag { font-size: .68rem; }
+  .spalte .tag b { font-size: .95rem; }
+  .spalte .weite { font-size: 1.12rem; }
+  .spalte .werte { font-size: .78rem; }
+  .spalte .werte span { font-size: .74rem; }
+  .spalte .diagramm { margin: 12px 0 16px; }
+  .spalte .diagramm figcaption { font-size: .95rem; }
+  .spalte .ablesen { font-size: .8rem; }
+  .spalte table { font-size: .8rem; }
+  .spalte th, .spalte td { padding: 6px 2px; white-space: nowrap; }
+
+  .spalte .schuh { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; padding: 8px 12px; margin-bottom: 8px; }
+  .spalte .schuh .kopf { display: contents; }
+  .spalte .schuh h2 { grid-area: 1 / 1; margin: 0; }
+  .spalte .schuh .gross { grid-area: 1 / 2; font-size: 1.35rem; margin: 0 0 4px; }
+  .spalte .schuh .balken-rahmen { grid-column: 1 / -1; margin-bottom: 4px; }
+  .spalte .schuh .hinweis { grid-column: 1 / -1; margin: 0 64px 0 0; font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spalte .schuh .knopf { position: absolute; right: 10px; bottom: 7px; min-height: 30px; padding: 2px 9px; font-size: .75rem; }
+}
+@media (orientation: landscape) and (min-width: 640px) and (max-width: 800px) {
+  .spalte { padding-inline: 9px; }
+  .spalte .kachel { padding: 5px 6px; }
+  .spalte .kachel b { font-size: .84rem; letter-spacing: -.03em; }
+  .spalte .weite { font-size: 1rem; }
+  .spalte .lauf { grid-template-columns: 22px auto 1fr; gap: 6px; }
+  .spalte .werte { font-size: .7rem; }
+  .spalte table { font-size: .66rem; }
+  .spalte th, .spalte td { padding-inline: 1px; }
+  .spalte .schuh { padding: 7px 9px; column-gap: 6px; }
+  .spalte .schuh h2 { font-size: .85rem; }
+  .spalte .schuh .gross { font-size: 1.1rem; }
+  .spalte .schuh .hinweis { font-size: .62rem; margin-right: 50px; line-height: 1.6; }
+  .spalte .schuh .knopf { padding: 2px 7px; font-size: .68rem; }
+}

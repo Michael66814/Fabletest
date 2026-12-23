@@ -15,10 +15,11 @@
 <body>
 <main id="inhalt"></main>
 <nav id="menue" aria-label="Hauptmenü">
-  <a href="#/laeufe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Läufe</a>
-  <a href="#/statistik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11"/></svg>Statistik</a>
-  <a href="#/schuhe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c2 2 4 2 6 0l5 5c2 1.500 7 1 7 5H3zM3 17v2h18v-2"/></svg>Schuhe</a>
-  <a href="#/daten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Daten</a>
+  <a class="nur-quer" href="#/laeufe" data-fuer="laeufe statistik schuhe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"/></svg>Übersicht</a>
+  <a class="nur-hoch" href="#/laeufe" data-fuer="laeufe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Läufe</a>
+  <a class="nur-hoch" href="#/statistik" data-fuer="statistik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11"/></svg>Statistik</a>
+  <a class="nur-hoch" href="#/schuhe" data-fuer="schuhe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c2 2 4 2 6 0l5 5c2 1.500 7 1 7 5H3zM3 17v2h18v-2"/></svg>Schuhe</a>
+  <a href="#/daten" data-fuer="daten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Daten</a>
 </nav>
 <div id="meldung" role="status"></div>
 <noscript>Das Laufbuch braucht JavaScript.</noscript>

@@ -17,6 +17,11 @@ Die App braucht eine HTTPS-Adresse. Kostenlos geht das mit GitHub Pages:
 Veröffentlicht wird nur der Programmcode. **Trainingsdaten, CSV-Dateien und Sicherungen
 gehören nicht ins Repository.**
 
+## Quer- und Hochformat
+
+Im Querformat stehen Läufe, Statistik und Schuhe nebeneinander, jede Spalte lässt sich für sich
+scrollen. Im Hochformat wechselt man über das Menü unten.
+
 ## Läufe importieren
 
 Unter „Daten“ nimmt die App:

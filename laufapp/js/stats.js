@@ -36,12 +36,12 @@ export function wochen(laeufe, heute, n = 12) {
   return liste;
 }
 
-/* Die letzten n Monate mit Kilometern und Durchschnittstempo (nur Läufe mit Zeit) */
+/* Kilometer der letzten n Monate, älteste zuerst */
 export function monate(laeufe, heute, n = 12) {
   const h = ausIso(heute);
   const liste = [];
   for (let i = n - 1; i >= 0; i--) {
-    liste.push({ ab: alsIso(new Date(h.getFullYear(), h.getMonth() - i, 1)), distanz: 0, anzahl: 0, m: 0, s: 0 });
+    liste.push({ ab: alsIso(new Date(h.getFullYear(), h.getMonth() - i, 1)), distanz: 0, anzahl: 0 });
   }
   const nach = new Map(liste.map((w) => [w.ab.slice(0, 7), w]));
   for (const l of laeufe) {
@@ -49,9 +49,8 @@ export function monate(laeufe, heute, n = 12) {
     if (!w) continue;
     w.distanz += l.distanz;
     w.anzahl++;
-    if (l.dauer) { w.m += l.distanz; w.s += l.dauer; }
   }
-  return liste.map(({ m, s, ...w }) => ({ ...w, tempo: m ? s / (m / 1000) : null }));
+  return liste;
 }
 
 export function jahre(laeufe) {

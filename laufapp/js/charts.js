@@ -1,7 +1,7 @@
 /* Diagramme als SVG. Antippen oder Überfahren zeigt den genauen Wert in der Zeile darüber. */
 import { el, svg } from './ui.js';
 
-const B = 360, H = 170, LINKS = 34, RECHTS = 6, OBEN = 10, UNTEN = 22;
+const LINKS = 34, RECHTS = 6, OBEN = 10, UNTEN = 22;
 
 function schritte(max, ziel = 4) {
   const roh = max / ziel;
@@ -20,13 +20,13 @@ function rahmen(titel, inhalt, ablesen, start) {
   return { zeige, figur: el('figure', { class: 'diagramm' }, el('figcaption', null, titel), zeile, inhalt) };
 }
 
-export function saeulen({ titel, werte, beschriftung, ablesen, tabelle }) {
+export function saeulen({ titel, werte, beschriftung, ablesen, tabelle, breite: B = 360, hoehe: H = 170 }) {
   const max = Math.max(...werte);
   const schritt = schritte(max || 1);
   const oben = Math.ceil((max || 1) / schritt) * schritt;
   const y = (w) => H - UNTEN - w / oben * (H - UNTEN - OBEN);
   const spalte = (B - LINKS - RECHTS) / werte.length;
-  const breite = Math.min(22, spalte - 4);
+  const dicke = Math.min(22, spalte - 4);
   const g = svg('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': titel });
   for (let w = 0; w <= oben + schritt / 2; w += schritt) {
     g.append(svg('line', { class: 'gitter', x1: LINKS, x2: B - RECHTS, y1: y(w), y2: y(w) }),
@@ -39,12 +39,12 @@ export function saeulen({ titel, werte, beschriftung, ablesen, tabelle }) {
     r?.zeige(i);
   };
   werte.forEach((w, i) => {
-    const mitte = LINKS + spalte * (i + 0.5), h = H - UNTEN - y(w), k = Math.min(4, h, breite / 2);
-    const x = mitte - breite / 2, u = H - UNTEN;
+    const mitte = LINKS + spalte * (i + 0.5), h = H - UNTEN - y(w), k = Math.min(4, h, dicke / 2);
+    const x = mitte - dicke / 2, u = H - UNTEN;
     const b = svg('path', { class: 'balken', d: h > 0
-      ? `M${x} ${u}V${u - h + k}Q${x} ${u - h} ${x + k} ${u - h}H${x + breite - k}Q${x + breite} ${u - h} ${x + breite} ${u - h + k}V${u}Z` : '' });
+      ? `M${x} ${u}V${u - h + k}Q${x} ${u - h} ${x + k} ${u - h}H${x + dicke - k}Q${x + dicke} ${u - h} ${x + dicke} ${u - h + k}V${u}Z` : '' });
     balken.push(b);
-    g.append(b, beschriftung(i) && svg('text', { class: 'achse', x: mitte, y: H - 7, 'text-anchor': 'middle' }, beschriftung(i)) || '',
+    g.append(b, beschriftung(i) && svg('text', { class: 'achse', x: Math.min(mitte, B - 19), y: H - 7, 'text-anchor': 'middle' }, beschriftung(i)) || '',
       svg('rect', { class: 'treffer', x: LINKS + spalte * i, y: 0, width: spalte, height: H,
         onpointerenter: () => waehle(i), onclick: () => waehle(i) }));
   });
@@ -57,6 +57,7 @@ export function saeulen({ titel, werte, beschriftung, ablesen, tabelle }) {
 
 /* punkte: [{x, y}], y darf null sein (Lücke). umgekehrt: kleiner Wert oben, z. B. beim Tempo */
 export function linie({ titel, punkte, umgekehrt = false, achseY, achseX, ablesen, minSpanne }) {
+  const B = 360, H = 170;
   const gueltig = punkte.map((p, i) => ({ ...p, i })).filter((p) => p.y !== null);
   if (gueltig.length < 2) return null;
   let min = Math.min(...gueltig.map((p) => p.y)), max = Math.max(...gueltig.map((p) => p.y));
