@@ -60,6 +60,8 @@ const punkte = (l) => {
   const f = schuheVon(l).map(schuhFarbe), teil = 100 / f.length;
   return el('i', { class: 'farbe', stil: { background: f.length > 1 ? `linear-gradient(90deg, ${f.map((x, i) => `${x} ${i * teil}% ${(i + 1) * teil}%`)})` : f[0] } });
 };
+const zeitEinheit = (sek) => (sek ? (sek >= 3599.5 ? 'h' : 'min') : ''); // passend zu 1:05:30 oder 52:30
+const notizVon = (l) => (l.teile || [l]).map((t) => t.notiz).filter(Boolean).join(' · ');
 const laufZiel = (l) => (l.teile?.length > 1 ? '#/gesamt/' + l.datum : '#/lauf/' + l.id);
 const schuhText = (l) => schuheVon(l).map((id) => schuhName(id) || 'Kein Schuh').join(' + ');
 // Ausgemustert, aber nie etwas eingetragen: ein Schuh aus der Zeit vor der App, dessen Kilometer niemand kennt
@@ -74,7 +76,8 @@ function laufZeile(l) {
   return el('li', null, el('a', { class: 'lauf', href: laufZiel(l) },
     el('span', { class: 'tag' }, el('b', null, String(ausIso(l.datum).getDate())), ausIso(l.datum).toLocaleDateString('de-DE', { weekday: 'short' })),
     el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-    el('span', { class: 'werte' }, `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km`, el('span', null, punkte(l), schuhText(l)))));
+    el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)} ${zeitEinheit(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, punkte(l), schuhText(l))),
+    notizVon(l) && el('span', { class: 'kurznotiz' }, notizVon(l))));
 }
 
 function ansichtLaeufe(filter) {
@@ -279,7 +282,7 @@ function ansichtStrecke(wert) {
       el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: laufZiel(l) },
         el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
         el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, punkte(l), schuhText(l)))))))]];
+        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)} ${zeitEinheit(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, punkte(l), schuhText(l)))))))]];
 }
 
 /* Überschrift mit Diagramm; beim Antippen steht der genaue Wert daneben. baue bekommt die waehle-Funktion. */
@@ -545,8 +548,9 @@ function kurzeLaufliste() {
       teile.push(el('h2', { class: 'monat' }, monatJahr(l.datum), el('span', null, km(st.summe(stand.gesamt.filter((x) => x.datum.startsWith(monat))).distanz) + ' km')), ul);
     }
     ul.append(el('li', null, el('a', { class: 'kurzlauf', href: laufZiel(l), title: schuhText(l) },
-      punkte(l), el('span', { class: 'wann' }, el('span', { class: 'wtag' }, wochentag(l.datum) + ' '), tagMonat(l.datum)), el('b', null, km(l.distanz, 2)),
-      el('span', { class: 'zeit' }, dauer(l.dauer)), el('span', { class: 'pace' }, pace(tempo(l))))));
+      punkte(l), el('span', { class: 'wann' }, el('span', { class: 'wtag' }, wochentag(l.datum) + ' '), tagMonat(l.datum)), el('b', null, einheit(km(l.distanz, 2), 'km')),
+      el('span', { class: 'zeit' }, einheit(dauer(l.dauer), zeitEinheit(l.dauer))), el('span', { class: 'pace' }, tempo(l) ? einheit(pace(tempo(l)), '/km') : '–'),
+      notizVon(l) && el('span', { class: 'kurznotiz' }, notizVon(l)))));
   }
   return teile;
 }
