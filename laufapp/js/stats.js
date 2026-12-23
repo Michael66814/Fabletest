@@ -18,7 +18,7 @@ export function montag(iso) {
 
 export function summe(laeufe) {
   let distanz = 0, dauer = 0;
-  for (const l of laeufe) { distanz += l.distanz; dauer += l.dauer || 0; }
+  for (const l of laeufe.flatMap((x) => x.teile || x)) { distanz += l.distanz; dauer += l.dauer || 0; }
   return { anzahl: laeufe.length, distanz, dauer };
 }
 
@@ -103,7 +103,7 @@ export function bestwerteAus(spur) {
 
 /* Jeder Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km und so weiter. */
 /* Läufe eines Tages, die als `zusammen` markiert sind (z. B. Schuhwechsel unterwegs), zu einem
-   Gesamtlauf mit `teile` verbinden. Für Strecken und Jahresbild; Schuhkilometer zählen einzeln. */
+   Gesamtlauf mit `teile` verbinden. Nur die Schuhe zählen einzeln. */
 export function gesamtlaeufe(laeufe) {
   const tage = new Map(), liste = [];
   for (const l of laeufe) {

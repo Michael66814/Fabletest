@@ -48,7 +48,7 @@ Ein Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 k
 als 10 km und so weiter. Alles unter 5 km steht unter „<5 km“, das Ende der Reihe sind Marathon, 50 km und 100 km.
 
 Wer unterwegs die Schuhe wechselt, trägt zwei Läufe ein und tippt auf der Seite eines Laufs auf
-„Als einen Lauf zählen“. Für Strecken und „Dein Jahr“ ist es dann ein Lauf, die Schuhkilometer bleiben getrennt.
+„Als einen Lauf zählen“. Dann ist es überall ein Lauf, nur bei den Schuhen zählt jeder Teil für sich.
 
 ## Automatischer Abgleich
 

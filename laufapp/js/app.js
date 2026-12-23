@@ -7,13 +7,14 @@ import { strecke } from './karte.js';
 import { leseDateien, ausTabelle, heute } from './import.js';
 
 const inhalt = document.getElementById('inhalt');
-const stand = { laeufe: [], schuhe: [], einst: {}, reihe: [] };
+const stand = { laeufe: [], gesamt: [], schuhe: [], einst: {}, reihe: [] };
 let entwurf = null;   // eingelesene, noch nicht übernommene Läufe
 const quer = matchMedia('(orientation: landscape) and (min-width: 640px)'); // wie in app.css
 
 async function laden() {
   const [laeufe, schuhe, einst] = await Promise.all(['laeufe', 'schuhe', 'einstellungen'].map(db.alle));
   stand.laeufe = laeufe.sort(st.nachZeit);
+  stand.gesamt = st.gesamtlaeufe(stand.laeufe);
   stand.schuhe = schuhe.sort((a, b) => a.weg - b.weg || a.name.localeCompare(b.name, 'de'));
   stand.reihe = st.schuhReihe(schuhe, laeufe);
   stand.einst = Object.fromEntries(einst.map((e) => [e.id, e.wert]));
@@ -54,6 +55,12 @@ const FARBEN = ['#0b7a5b', '#6a4be0', '#f0702a', '#1c7ed6', '#c2307a', '#a67c00'
 const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id); return i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]; };
 const punkt = (id) => el('i', { class: 'farbe', stil: { background: schuhFarbe(id) } });
 const schuheVon = (l) => [...new Set((l.teile || [l]).map((t) => (schuhName(t.schuhId) ? t.schuhId : null)))];
+/* Farbpunkt eines Laufs, nach Schuhen geteilt */
+const punkte = (l) => {
+  const f = schuheVon(l).map(schuhFarbe), teil = 100 / f.length;
+  return el('i', { class: 'farbe', stil: { background: f.length > 1 ? `linear-gradient(90deg, ${f.map((x, i) => `${x} ${i * teil}% ${(i + 1) * teil}%`)})` : f[0] } });
+};
+const laufZiel = (l) => (l.teile?.length > 1 ? '#/gesamt/' + l.datum : '#/lauf/' + l.id);
 const schuhText = (l) => schuheVon(l).map((id) => schuhName(id) || 'Kein Schuh').join(' + ');
 // Ausgemustert, aber nie etwas eingetragen: ein Schuh aus der Zeit vor der App, dessen Kilometer niemand kennt
 const unbekannt = (e) => e.schuh.weg && !e.anzahl && !e.distanz;
@@ -64,15 +71,14 @@ const monatKurz = (iso) => ausIso(iso).toLocaleDateString('de-DE', { month: 'sho
 /* ---------- Läufe ---------- */
 
 function laufZeile(l) {
-  const s = schuhName(l.schuhId);
-  return el('li', null, el('a', { class: 'lauf', href: '#/lauf/' + l.id },
+  return el('li', null, el('a', { class: 'lauf', href: laufZiel(l) },
     el('span', { class: 'tag' }, el('b', null, String(ausIso(l.datum).getDate())), ausIso(l.datum).toLocaleDateString('de-DE', { weekday: 'short' })),
     el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-    el('span', { class: 'werte' }, `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km`, el('span', null, punkt(l.schuhId), s || 'Kein Schuh'))));
+    el('span', { class: 'werte' }, `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km`, el('span', null, punkte(l), schuhText(l)))));
 }
 
 function ansichtLaeufe(filter) {
-  let liste = stand.laeufe, kopf;
+  let liste = filter ? stand.laeufe : stand.gesamt, kopf;
   if (filter) {
     const id = filter === 'ohne' ? null : filter;
     liste = liste.filter((l) => (schuhName(l.schuhId) ? l.schuhId : null) === id);
@@ -124,14 +130,27 @@ function amSelbenTag(l) {
   const g = st.gesamtlaeufe(tag.map((x) => ({ ...x, zusammen: true })))[0];
   const zeit = g.dauer ? ` in ${dauer(g.dauer)}` : '';
   return el('div', { class: 'tagesblock' },
-    el('p', null, el('b', null, an ? `Teil eines Gesamtlaufs: ${km(g.distanz, 2)} km${zeit}` : 'Am selben Tag gelaufen')),
+    el('p', null, el('b', null, an ? ['Teil eines Gesamtlaufs: ', el('a', { href: '#/gesamt/' + l.datum }, `${km(g.distanz, 2)} km${zeit}`)] : 'Am selben Tag gelaufen')),
     tag.filter((x) => x !== l).map((x) => el('p', null, el('a', { href: '#/lauf/' + x.id }, punkt(x.schuhId), ` ${km(x.distanz, 2)} km mit ${schuhName(x.schuhId) || 'keinem Schuh'}`))),
-    el('button', { class: 'knopf leise breit', onclick: sicher(async () => {
-      await speichern((a) => { for (const x of tag) a.setze('laeufe', { ...x, zusammen: !an }); });
-      meldung(an ? 'Die Läufe zählen wieder einzeln.' : 'Zählt jetzt als ein Lauf.');
-      zeichne(false);
-    }) }, an ? 'Wieder einzeln zählen' : `Als einen Lauf zählen (${km(g.distanz, 2)} km)`),
-    el('p', { class: 'hinweis' }, 'Gilt für „Läufe nach Strecke“ und „Dein Jahr“. Die Schuhkilometer bleiben getrennt.'));
+    zaehlKnopf(tag, !an, an ? 'Wieder einzeln zählen' : `Als einen Lauf zählen (${km(g.distanz, 2)} km)`),
+    el('p', { class: 'hinweis' }, 'Bei den Schuhen zählt jeder Teil für sich.'));
+}
+
+const zaehlKnopf = (laeufe, zusammen, text) => el('button', { class: 'knopf leise breit', onclick: sicher(async () => {
+  await speichern((a) => { for (const x of laeufe) a.setze('laeufe', { ...x, zusammen }); });
+  meldung(zusammen ? 'Zählt jetzt als ein Lauf.' : 'Die Läufe zählen wieder einzeln.');
+  if (location.hash.startsWith('#/gesamt/')) gehe(herkunft[0]); else zeichne(false);
+}) }, text);
+
+function ansichtGesamt(tag) {
+  const g = stand.gesamt.find((x) => x.datum === tag && x.teile?.length > 1);
+  if (!g) return [zurueck('#/laeufe', 'Läufe'), el('p', { class: 'leer' }, 'Diesen Gesamtlauf gibt es nicht mehr.')];
+  return [zurueck(...herkunft), el('h1', { class: 'datum' }, datumLang(tag)),
+    el('p', { class: 'gross' }, einheit(km(g.distanz, 2), 'km')),
+    el('div', { class: 'kacheln' }, kachel('Zeit', dauer(g.dauer)), kachel('Pace', einheit(pace(tempo(g)), '/km')), kachel('Teile', String(g.teile.length))),
+    el('h2', null, 'Teile dieses Laufs'), el('ul', { class: 'liste' }, g.teile.map(laufZeile)),
+    zaehlKnopf(g.teile, false, 'Wieder einzeln zählen'),
+    el('p', { class: 'hinweis' }, 'Bei den Schuhen zählt jeder Teil für sich.')];
 }
 
 async function ansichtLauf(id) {
@@ -244,7 +263,7 @@ let sortierung = 'neu';
 
 function ansichtStrecke(wert) {
   const s = st.STRECKEN.find((x) => String(x.meter) === wert) || st.STRECKEN[0];
-  const laeufe = st.gesamtlaeufe(stand.laeufe).filter((l) => st.streckeVon(l) === s.meter);
+  const laeufe = stand.gesamt.filter((l) => st.streckeVon(l) === s.meter);
   // Läufe ohne notierte Zeit stehen beim Sortieren nach Tempo am Ende.
   const liste = sortierung === 'neu' ? laeufe : [...laeufe].sort((a, b) => (tempo(a) || Infinity) - (tempo(b) || Infinity) || 0);
   const naechste = st.STRECKEN[st.STRECKEN.indexOf(s) + 1];
@@ -257,10 +276,10 @@ function ansichtStrecke(wert) {
       el('div', { class: 'kacheln' }, kachel('Läufe', String(laeufe.length)),
         kachel('Zusammen', einheit(km(st.summe(laeufe).distanz), 'km')), laufzeit(st.summe(laeufe).dauer)),
       el('div', { class: 'auswahl', role: 'group', 'aria-label': 'Sortierung' }, knopf('neu', 'Neueste zuerst'), knopf('schnell', 'Schnellstes Tempo')),
-      el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: '#/lauf/' + l.id },
+      el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: laufZiel(l) },
         el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
         el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, schuheVon(l).map(punkt), schuhText(l)))))))]];
+        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, punkte(l), schuhText(l)))))))]];
 }
 
 /* Überschrift mit Diagramm; beim Antippen steht der genaue Wert daneben. baue bekommt die waehle-Funktion. */
@@ -287,7 +306,7 @@ function jahrDiagramm(breite, hoehe) {
     if (ort) ort.textContent = jahrZeitraum();
   };
   return punktejahr({ breite, hoehe, heute: h, zurueck: jahrZurueck, gescrollt, monate: m.map((x) => ({ ...x, name: monatKurz(x.ab) })),
-    punkte: st.gesamtlaeufe(stand.laeufe).filter((l) => l.datum >= m[0].ab).map((l) => ({ datum: l.datum, distanz: l.distanz, farben: schuheVon(l).map(schuhFarbe), ziel: '#/lauf/' + l.id,
+    punkte: stand.gesamt.filter((l) => l.datum >= m[0].ab).map((l) => ({ datum: l.datum, distanz: l.distanz, farben: schuheVon(l).map(schuhFarbe), ziel: laufZiel(l),
       name: `${datum(l.datum)}, ${km(l.distanz, 2)} km, ${schuhText(l)}` })) });
 }
 
@@ -296,18 +315,18 @@ function jahrZeitraum() {
   return `${a.slice(-4) === b.slice(-4) ? a.slice(0, -5) : a} bis ${b}`;
 }
 
-const streckenKacheln = (alle = st.gesamtlaeufe(stand.laeufe)) => el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
-  const n = alle.filter((x) => st.streckeVon(x) === s.meter).length;
+const streckenKacheln = () => el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
+  const n = stand.gesamt.filter((x) => st.streckeVon(x) === s.meter).length;
   return el('a', { class: 'kachel', href: '#/strecke/' + s.meter, 'aria-label': `${s.name}: ${laeufeText(n)}` }, el('span', null, s.name), el('b', null, String(n), el('span', { class: 'pfeil' }, ' ›')));
 }));
 
 const jahresTabelle = (kopf) => el('table', { class: 'tabelle jahre' },
   kopf && el('thead', null, el('tr', null, ['Jahr', 'km', 'Läufe', 'Zeit'].map((t) => el('th', { scope: 'col' }, t)))),
-  el('tbody', null, st.jahre(stand.laeufe).map((j) => el('tr', null, el('th', { scope: 'row' }, j.jahr), el('td', null, km(j.distanz) + (kopf ? '' : ' km')),
+  el('tbody', null, st.jahre(stand.gesamt).map((j) => el('tr', null, el('th', { scope: 'row' }, j.jahr), el('td', null, km(j.distanz) + (kopf ? '' : ' km')),
     el('td', null, kopf ? String(j.anzahl) : laeufeText(j.anzahl)), el('td', null, zeitText(j.dauer))))));
 
 function ansichtStatistik() {
-  const l = stand.laeufe;
+  const l = stand.gesamt;
   if (!l.length) return [el('h1', null, 'Statistik'), el('p', { class: 'leer' }, 'Sobald Läufe da sind, stehen hier Kilometer und Strecken.')];
   const gesamt = st.summe(l), m = st.monate(l, heute());
   const breite = Math.min(innerWidth - 20, 620) - 32;
@@ -517,14 +536,14 @@ function kurzeLaufliste() {
   const teile = [];
   let monat = heute().slice(0, 7), ul = el('ul', { class: 'liste' });
   teile.push(ul);
-  for (const l of stand.laeufe) {
+  for (const l of stand.gesamt) {
     if (l.datum.slice(0, 7) !== monat) { // Die Summe des laufenden Monats steht schon über der Liste.
       monat = l.datum.slice(0, 7);
       ul = el('ul', { class: 'liste' });
-      teile.push(el('h2', { class: 'monat' }, monatJahr(l.datum), el('span', null, km(st.summe(stand.laeufe.filter((x) => x.datum.startsWith(monat))).distanz) + ' km')), ul);
+      teile.push(el('h2', { class: 'monat' }, monatJahr(l.datum), el('span', null, km(st.summe(stand.gesamt.filter((x) => x.datum.startsWith(monat))).distanz) + ' km')), ul);
     }
-    ul.append(el('li', null, el('a', { class: 'kurzlauf', href: '#/lauf/' + l.id, title: schuhName(l.schuhId) || 'Kein Schuh' },
-      punkt(l.schuhId), el('span', { class: 'wann' }, el('span', { class: 'wtag' }, wochentag(l.datum) + ' '), tagMonat(l.datum)), el('b', null, km(l.distanz, 2)),
+    ul.append(el('li', null, el('a', { class: 'kurzlauf', href: laufZiel(l), title: schuhText(l) },
+      punkte(l), el('span', { class: 'wann' }, el('span', { class: 'wtag' }, wochentag(l.datum) + ' '), tagMonat(l.datum)), el('b', null, km(l.distanz, 2)),
       el('span', { class: 'zeit' }, dauer(l.dauer)), el('span', { class: 'pace' }, pace(tempo(l))))));
   }
   return teile;
@@ -541,9 +560,9 @@ function kurzerSchuh({ schuh: s, distanz, anzahl, zuletzt }) {
 }
 
 function ansichtUebersicht() {
-  const l = stand.laeufe, h = heute(), da = l.length > 0;
+  const l = stand.gesamt, h = heute(), da = l.length > 0;
   const seit = (ab) => einheit(km(st.summe(l.filter((x) => x.datum >= ab)).distanz), 'km');
-  const { schuhe, ohne } = st.schuhKm(stand.schuhe, l);
+  const { schuhe, ohne } = st.schuhKm(stand.schuhe, stand.laeufe);
   const gesamt = st.summe(l);
   return [
     el('div', { class: 'blatt b-laeufe' },
@@ -578,7 +597,7 @@ function fuelleUebersicht() {
 /* ---------- Navigation ---------- */
 
 const ANSICHTEN = {
-  laeufe: [ansichtLaeufe, 'laeufe'], lauf: [ansichtLauf, 'laeufe'], neu: [() => ansichtFormular(), 'laeufe'], bearbeiten: [ansichtFormular, 'laeufe'],
+  laeufe: [ansichtLaeufe, 'laeufe'], lauf: [ansichtLauf, 'laeufe'], gesamt: [ansichtGesamt, 'laeufe'], neu: [() => ansichtFormular(), 'laeufe'], bearbeiten: [ansichtFormular, 'laeufe'],
   statistik: [ansichtStatistik, 'statistik'], strecke: [ansichtStrecke, 'statistik'], schuhe: [ansichtSchuhe, 'schuhe'], schuh: [ansichtSchuhFormular, 'schuhe'],
   daten: [ansichtDaten, 'daten'], pruefen: [ansichtPruefen, 'daten']
 };
