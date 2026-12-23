@@ -43,6 +43,24 @@ Doppelte Läufe erkennt die App an Datum, Distanz und Zeit. Kommt eine Garmin-Da
 schon notierten Lauf, ergänzt sie ihn; Schuh und Notiz bleiben.
 Eine Tabelle trägt bei schon vorhandenen Läufen nur fehlende Notizen nach (`Datum;Distanz;Notiz` genügt).
 
+## Trainingsplan
+
+Im Querformat liegt der Plan auf der zweiten Seite: nach links wischen. Er zeigt, was heute ansteht, die Woche
+und die Kilometer aller Wochen; abgelaufene Pläne stehen unter „Vergangene Pläne“. Geladen wird er als Datei:
+
+```json
+{ "format": "laufplan", "version": 1, "name": "Beispielplan",
+  "wochen": [{ "name": "Entlastung", "hinweis": "", "tage": [
+    { "datum": "2030-01-07", "titel": "Schwelle 3 × 8 min", "km": 9, "hart": true, "schritte": ["…"], "hinweis": "", "kraft": "a" }] }],
+  "kraft": { "a": { "name": "Oberkörper A", "uebungen": [["Rudern", "3 × 10"]] } },
+  "infos": [{ "titel": "Tempi", "zeilen": [["Locker", "Zone 2"], "oder nur Text"] }] }
+```
+
+Pflicht sind Name, Wochen, Datum und Titel. **Änderungen kommen von selbst in die App:** `node plan/verpacken.mjs <datei>`
+legt den Plan verschlüsselt als `plan/plan.json` ab, die App holt ihn beim Öffnen. Lesen kann ihn nur, wer den privaten
+Schlüssel hat. Er steht als `schluessel` in der Plan-Datei, die einmal von Hand geladen wird, und gehört wie der Klartext
+nie ins Repository.
+
 ## Läufe nach Strecke
 
 Ein Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km, 10 bis unter 15 km

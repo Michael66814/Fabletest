@@ -42,7 +42,7 @@ export function saeulen({ titel, werte, hoehe: H, schritt = 27, waehle }) {
 }
 
 /* Dieselben Werte als Hügelkette. `links` und `rechts` sind Ränder, in denen der Hang nur ausläuft. */
-export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle }) {
+export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle, jetzt = werte.length - 1, gewaehlt }) {
   const B = links + werte.length * schritt + rechts, fuss = H - 36;
   const max = Math.max(...werte.map((w) => w.wert), 1), hub = Math.max(40, H - 128);
   const p = werte.map((w, i) => [links + (i + 0.5) * schritt, fuss - w.wert / max * hub]);
@@ -56,11 +56,11 @@ export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle 
     svg('defs', null, svg('linearGradient', { id: 'hang', x1: 0, y1: 0, x2: 0, y2: 1 },
       svg('stop', { offset: 0, 'stop-color': '#2f7f73' }), svg('stop', { offset: 1, 'stop-color': '#175a50' }))),
     svg('path', { d: `${d}V${H}H${-schritt}Z`, fill: 'url(#hang)' }));
-  const gruppen = werte.map(({ wert, name }, i) => svg('g', { class: 'gipfel' + (i === werte.length - 1 ? ' jetzt' : ''), onclick: () => {
+  const gruppen = werte.map(({ wert, name }, i) => svg('g', { class: 'gipfel' + (i === jetzt ? ' jetzt' : '') + (i === gewaehlt ? ' gewaehlt' : ''), onclick: () => {
     gruppen.forEach((a, j) => a.classList.toggle('gewaehlt', i === j));
     waehle(i);
   } }, svg('rect', { class: 'treffer', x: links + i * schritt, y: fuss - hub - 28, width: schritt, height: H - fuss + hub + 28 }),
-  svg('circle', { cx: p[i][0], cy: p[i][1], r: i === werte.length - 1 ? 6 : 3.5 }),
+  svg('circle', { cx: p[i][0], cy: p[i][1], r: i === jetzt ? 6 : 3.5 }),
   text('wert', p[i][0], p[i][1] - 11, String(Math.round(wert))), text('name', p[i][0], H - 11, name)));
   g.append(...gruppen);
   const w = wischen(titel, g);

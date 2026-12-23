@@ -5,6 +5,8 @@ import * as st from './stats.js';
 import { saeulen, huegel, punktejahr, linie } from './charts.js';
 import { strecke } from './karte.js';
 import { leseDateien, ausTabelle, heute } from './import.js';
+import { lesePlan, alleTage, planKm, zeitraum, aktueller, wocheMit, einordnen } from './plan.js';
+import { oeffne } from './planpost.js';
 
 const inhalt = document.getElementById('inhalt');
 const stand = { laeufe: [], gesamt: [], schuhe: [], einst: {}, reihe: [] };
@@ -49,7 +51,7 @@ const zeitText = (sek) => tageStundenMinuten(sek).map((x) => x.join(' ')).join('
 const laufzeit = (sek) => el('div', { class: 'kachel laufzeit' }, el('span', null, 'Laufzeit'),
   el('b', null, tageStundenMinuten(sek).map(([zahl, was], i) => [i ? ' ' : '', einheit(String(zahl), was)])));
 const kachel = (titel, wert) => el('div', { class: 'kachel' }, el('span', null, titel), el('b', null, wert));
-const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + (quer.matches && ['#/laeufe', '#/statistik', '#/schuhe'].includes(ziel) ? 'Übersicht' : text));
+const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + (quer.matches && ['#/laeufe', '#/statistik', '#/schuhe', '#/plan'].includes(ziel) ? 'Übersicht' : text));
 
 const FARBEN = ['#0b7a5b', '#6a4be0', '#f0702a', '#1c7ed6', '#c2307a', '#a67c00', '#37474f', '#d6336c'];
 const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id); return i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]; };
@@ -431,6 +433,7 @@ function ansichtDaten() {
     const auswahl = [...e.target.files];
     e.target.value = '';
     if (!auswahl.length) return;
+    if (auswahl.length === 1 && /\.json$/i.test(auswahl[0].name)) return planLaden(auswahl[0]);
     status.textContent = 'Dateien werden gelesen …';
     try { pruefen(await leseDateien(auswahl, (n) => { status.textContent = `${n} Dateien gelesen …`; })); } finally { status.textContent = ''; }
   }) });
@@ -541,7 +544,7 @@ function ansichtPruefen() {
 
 /* ---------- Übersicht im Querformat ---------- */
 
-const gescrollt = [0, 0]; // Laufliste und Schuhe: nach einem Lauf an derselben Stelle weiterlesen
+const gescrollt = [0, 0, 0]; // Laufliste, Schuhe und Plantag: nach einem Lauf an derselben Stelle weiterlesen
 const rolle = (i, attr, ...inhaltTeile) => el('div', { ...attr, class: 'rolle ' + (attr.class || ''), onscroll: (e) => { gescrollt[i] = e.target.scrollTop; } }, inhaltTeile);
 const zahl = (name, wert) => el('span', null, name, el('b', null, wert));
 
@@ -580,7 +583,7 @@ function ansichtUebersicht() {
   const gesamt = st.summe(l);
   return [
     el('div', { class: 'blatt b-laeufe' },
-      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'textknopf', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
+      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'textknopf', href: '#/plan', onclick: blaettern(1) }, 'Plan'), el('a', { class: 'textknopf', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
       da ? [el('div', { class: 'zahlen' }, zahl('Woche', seit(st.montag(h))), zahl('Monat', seit(h.slice(0, 7) + '-01')), zahl('Jahr', seit(h.slice(0, 4) + '-01-01'))),
         rolle(0, {}, kurzeLaufliste()), jahresTabelle(false), wochenDiagramm(142)]
         : el('div', { class: 'leer' }, el('p', null, 'Noch keine Läufe. Hol sie aus einer Garmin-Datei oder deiner Tabelle, oder trag einen Lauf von Hand ein.'),
@@ -590,7 +593,7 @@ function ansichtUebersicht() {
       schuhe.length ? el('ul', { class: 'liste' }, schuhe.filter((e) => !e.schuh.weg).map(kurzerSchuh)) : el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.'),
       ohne.anzahl > 0 && el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/ohne' }, laeufeText(ohne.anzahl)), ` (${km(ohne.distanz)} km) ohne Schuh.`),
       el('h2', null, 'Läufe nach Strecke'), streckenKacheln()),
-    da && el('div', { class: 'band' }, el('div', { class: 'platz', id: 'platz-monate' }),
+    da && el('div', { class: 'band' }, el('div', { class: 'platz huegelplatz', id: 'platz-monate' }),
       el('div', { class: 'zahlen' }, zahl('Insgesamt', einheit(km(gesamt.distanz, 0), 'km')), zahl('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
         zahl('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')), zahl('Laufzeit', zeitText(gesamt.dauer))))
   ];
@@ -603,37 +606,225 @@ function fuelleUebersicht() {
   if (!monate) return;
   const m = st.monate(stand.laeufe, heute());
   // Die Hügel laufen hinter der Laufliste weiter; der älteste Monat lässt sich bis neben sie wischen.
-  const links = document.querySelector('.b-laeufe').getBoundingClientRect().right + 4, rechts = 14;
+  const liste = document.querySelector('.b-laeufe'), links = liste.offsetLeft + liste.offsetWidth + 4, rechts = 14;
   monate.replaceChildren(...diagramm('Kilometer pro Monat', m, monatJahr, (o) => huegel({ ...o, hoehe: monate.clientHeight, links, rechts,
     schritt: Math.max(46, (monate.clientWidth - links - rechts) / 12), werte: m.map((x) => ({ wert: x.distanz / 1000, name: monatKurz(x.ab) })) })));
 }
+
+/* ---------- Trainingsplan ---------- */
+
+const planWahl = { name: null, woche: null, tag: null, reiter: 'woche' }; // null = der aktuelle Stand
+const kurzTag = (iso) => `${wochentag(iso)} ${Number(iso.slice(8))}.${Number(iso.slice(5, 7))}.`;
+const spanne = (von, bis) => `${Number(von.slice(8))}.${von.slice(5, 7) === bis.slice(5, 7) ? '' : Number(von.slice(5, 7)) + '.'}–${Number(bis.slice(8))}.${Number(bis.slice(5, 7))}.`;
+const ganzeKm = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const gelaufenIn = (von, bis) => stand.gesamt.filter((l) => l.datum >= von && l.datum <= bis);
+const summeKm = (laeufe) => km(st.summe(laeufe).distanz);
+const zweispaltig = (zeilen, klasse) => el('table', { class: klasse }, el('tbody', null, zeilen.map((z) => el('tr', null, Array.isArray(z) ? z.map((t) => el('td', null, t)) : el('td', { colspan: 2 }, z)))));
+
+async function planLaden(datei) {
+  const { schluessel, ...p } = lesePlan(await datei.text()), alt = stand.einst.plaene || [];
+  await speichern((a) => {
+    a.setze('einstellungen', { id: 'plaene', wert: einordnen(alt, p) });
+    if (schluessel) a.setze('einstellungen', { id: 'planschluessel', wert: schluessel });
+  });
+  Object.assign(planWahl, { name: null, woche: null, tag: null, reiter: 'woche' });
+  meldung('Trainingsplan geladen.');
+  gehe('#/plan');
+}
+
+/* Holt eine neue Fassung des Plans, sobald eine neben der App liegt. */
+async function planHolen() {
+  const schluessel = stand.einst.planschluessel;
+  if (!schluessel) return;
+  const antwort = await fetch('plan/plan.json', { cache: 'no-cache' });
+  if (!antwort.ok) return;
+  const post = await antwort.json();
+  if (post.iv === stand.einst.planfassung) return;
+  const p = lesePlan(await oeffne(post, schluessel)), alt = stand.einst.plaene || [];
+  const neu = !alt.some((x) => JSON.stringify(x) === JSON.stringify(p));
+  await speichern((a) => {
+    a.setze('einstellungen', { id: 'planfassung', wert: post.iv });
+    if (neu) a.setze('einstellungen', { id: 'plaene', wert: einordnen(alt, p) });
+  });
+  if (!neu) return;
+  meldung('Dein Trainingsplan wurde aktualisiert.');
+  if (HAUPTSEITEN.includes(location.hash.split('/')[1] || 'laeufe')) await zeichne(false);
+}
+const planAbgleich = () => planHolen().catch((e) => console.warn('Plan nicht abgeglichen:', e)); // ohne Netz bleibt der Plan, wie er ist
+
+const planLader = (klasse, text) => [
+  el('input', { type: 'file', id: 'plandatei', class: 'versteckt', onchange: sicher(async (e) => {
+    const datei = e.target.files[0];
+    e.target.value = '';
+    if (datei) await planLaden(datei);
+  }) }), el('label', { class: 'knopf ' + klasse, for: 'plandatei' }, text)];
+
+/* Übernimmt eine Auswahl und zeichnet nur den Plan neu. */
+function planZeigen(neu) {
+  Object.assign(planWahl, neu);
+  const ort = document.querySelector('.planseite') || inhalt;
+  ort.replaceChildren(...planTeile().flat(Infinity).filter(Boolean));
+  if (ort !== inhalt) fuellePlan();
+  if ('tag' in neu) (document.querySelector('.b-tag') || inhalt).scrollIntoView({ block: 'nearest' });
+}
+
+function planLage() {
+  const plaene = stand.einst.plaene || [], h = heute(), jetzt = aktueller(plaene, h);
+  const p = plaene.find((x) => x.name === planWahl.name) || jetzt;
+  const w = p && Math.min(planWahl.woche ?? wocheMit(p, h), p.wochen.length - 1);
+  return { plaene, h, jetzt, p, w };
+}
+
+function tagInhalt(p, t) {
+  const gelaufen = gelaufenIn(t.datum, t.datum), k = p.kraft?.[t.kraft];
+  return [
+    el('h2', { class: 'plantitel' }, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
+    t.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(t.km), 'km')),
+    gelaufen.map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
+    t.schritte?.length > 0 && el('ul', null, t.schritte.map((s) => el('li', null, s))),
+    k && [el('h2', null, k.name), zweispaltig(k.uebungen, 'uebungen')],
+    t.hinweis && el('p', { class: 'hinweis' }, t.hinweis)];
+}
+
+function planTagKarte({ p, h, jetzt }) {
+  const tage = alleTage(p), { von, bis } = zeitraum(p);
+  const tag = planWahl.tag || (p === jetzt ? h : null), t = tage.find((x) => x.datum === tag), morgen = tag === h && tage.find((x) => x.datum > h);
+  const heutig = tag === h;
+  return [
+    el('div', { class: 'kopf' }, el('h1', null, !tag ? 'Plan' : heutig ? 'Heute' : ausIso(tag).toLocaleDateString('de-DE', { weekday: 'long' })),
+      tag && el('span', null, heutig ? kurzTag(tag) : `${tag.slice(8)}.${tag.slice(5, 7)}.`),
+      !heutig && p === jetzt && el('button', { class: 'knopf leise klein', onclick: () => planZeigen({ tag: null, woche: null }) }, 'Heute')),
+    !tag && [el('h2', { class: 'plantitel' }, p.name), el('p', null, `${datum(von)} bis ${datum(bis)}`)],
+    t ? tagInhalt(p, t) : tag && el('p', { class: 'leer' }, h < von ? `Der Plan beginnt am ${datum(von)}.` : 'Heute steht nichts im Plan.'),
+    morgen && el('p', { class: 'morgen' }, el('b', null, (ausIso(morgen.datum) - ausIso(h)) / 864e5 < 1.5 ? 'Morgen: ' : 'Danach: '), `${kurzTag(morgen.datum)} ${morgen.titel}`, morgen.km > 0 && `, ${ganzeKm(morgen.km)} km`),
+    (p.infos || []).map((i) => el('details', null, el('summary', null, i.titel), zweispaltig(i.zeilen, 'uebungen infos'))),
+    el('details', null, el('summary', null, 'Plan entfernen'), el('p', { class: 'hinweis' }, `„${p.name}“ verschwindet aus der App. Deine Läufe bleiben.`),
+      el('button', { class: 'knopf leise', onclick: sicher(async () => {
+        if (!await frage(`„${p.name}“ entfernen?`, 'Entfernen')) return;
+        await speichern((a) => a.setze('einstellungen', { id: 'plaene', wert: stand.einst.plaene.filter((x) => x !== p) }));
+        meldung('Plan entfernt.');
+        planZeigen({ name: null, woche: null, tag: null });
+      }) }, 'Plan entfernen'))];
+}
+
+function planWochenKarte({ p, w, h, jetzt }) {
+  const woche = p.wochen[w], tage = woche.tage, von = tage[0].datum, bis = tage.at(-1).datum;
+  const knopf = (zu, zeichen, name) => el('button', { 'aria-label': name, disabled: zu < 0 || zu >= p.wochen.length, onclick: () => planZeigen({ woche: zu }) }, zeichen);
+  const ist = gelaufenIn(von, bis);
+  return [
+    el('div', { class: 'kopf' }, el('div', { class: 'blaettern' }, knopf(w - 1, '‹', 'Vorige Woche'), el('h1', null, `Woche ${w + 1}`), knopf(w + 1, '›', 'Nächste Woche')),
+      el('span', null, [spanne(von, bis), woche.name].filter(Boolean).join(' · ')), planReiter()),
+    el('p', { class: 'hinweis' }, (von <= h ? `${summeKm(ist)} von ${ganzeKm(planKm(tage))} km gelaufen` : `${ganzeKm(planKm(tage))} km geplant`) + (woche.hinweis ? `. ${woche.hinweis}` : '')),
+    el('ul', { class: 'planwoche' }, tage.map((t) => {
+      const l = gelaufenIn(t.datum, t.datum), kern = (t.schritte || []).filter((x) => !/^(Ein|Aus)laufen/.test(x)).join(' · ');
+      return el('li', null, el('button', { class: 'plantagzeile' + (t.datum === h ? ' heutig' : '') + (t.datum === planWahl.tag ? ' offen' : ''), onclick: () => planZeigen({ tag: t.datum === h && p === jetzt ? null : t.datum }) },
+        el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
+        quer.matches && el('span', { class: 'kurz' }, kern),
+        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`)),
+        !quer.matches && kern && el('span', { class: 'kurz' }, kern)));
+    }))];
+}
+
+const planReiter = () => el('div', { class: 'reiter' }, [['woche', 'Woche'], ['alte', 'Vergangene Pläne']].map(([id, name]) =>
+  el('button', { 'aria-pressed': String(planWahl.reiter === id), onclick: () => planZeigen(id === 'woche' ? { reiter: id, name: null, woche: null, tag: null } : { reiter: id }) }, name)));
+
+function planArchiv({ plaene, jetzt, h }) {
+  const andere = plaene.filter((p) => p !== jetzt).map((p) => ({ p, ...zeitraum(p) })).sort((a, b) => b.von.localeCompare(a.von));
+  return [
+    el('div', { class: 'kopf' }, el('h1', null, 'Vergangene Pläne'), planReiter()),
+    andere.length ? el('ul', { class: 'planliste' }, andere.map(({ p, von, bis }) => el('li', null, el('button', { class: 'plantagzeile archiv', onclick: () => planZeigen({ name: p.name, woche: 0, tag: null, reiter: 'woche' }) },
+      el('b', null, p.name), el('span', { class: 'kurz' }, `${datum(von)} bis ${datum(bis)}, ${p.wochen.length} Wochen${von > h ? ', kommt noch' : ''}`),
+      el('span', { class: 'pkm' }, `${ganzeKm(planKm(alleTage(p)))} km`, el('span', { class: 'ist' }, `✓ ${summeKm(gelaufenIn(von, bis))} km`))))))
+      : el('p', { class: 'leer' }, 'Noch keine vergangenen Pläne.', jetzt && ` Der aktuelle Plan wandert nach dem ${datum(zeitraum(jetzt).bis)} von selbst hierher.`),
+    el('div', null, planLader('leise', 'Plan laden'))];
+}
+
+function planTeile() {
+  const lage = planLage(), { p } = lage, archiv = planWahl.reiter === 'alte';
+  const { von, bis } = p ? zeitraum(p) : {};
+  return [
+    rolle(2, { class: 'blatt b-tag plantag' }, p ? planTagKarte(lage) : [el('div', { class: 'kopf' }, el('h1', null, 'Heute'), el('span', null, kurzTag(lage.h))),
+      el('p', { class: 'leer' }, lage.plaene.length ? 'Gerade läuft kein Plan.' : 'Noch kein Trainingsplan. Lade eine Plan-Datei, dann siehst du hier, was heute ansteht.')]),
+    el('div', { class: 'blatt b-woche' }, archiv ? planArchiv(lage) : p ? planWochenKarte(lage)
+      : [el('div', { class: 'kopf' }, el('h1', null, 'Trainingsplan'), planReiter()), el('div', null, planLader('', 'Plan laden'))]),
+    p && quer.matches && el('div', { class: 'band' }, el('div', { class: 'platz huegelplatz', id: 'platz-plan' }),
+      el('div', { class: 'zahlen' }, zahl('Geplant', einheit(ganzeKm(planKm(alleTage(p))), 'km')), zahl('Gelaufen', einheit(summeKm(gelaufenIn(von, bis)), 'km')), zahl('Wochen', String(p.wochen.length))))];
+}
+
+function ansichtPlan() { return planTeile(); }
+
+function fuellePlan() {
+  const platz = document.getElementById('platz-plan');
+  if (!platz) return;
+  const { p, w, h, jetzt } = planLage(), karte = document.querySelector('.b-tag');
+  const links = karte.offsetLeft + karte.offsetWidth + 4, rechts = 14;
+  const schritt = Math.max(46, (platz.clientWidth - links - rechts) / p.wochen.length);
+  platz.replaceChildren(el('div', { class: 'dkopf' }, el('h2', null, 'Plan-Kilometer pro Woche')),
+    huegel({ titel: 'Plan-Kilometer pro Woche', hoehe: platz.clientHeight, links, rechts, schritt,
+      werte: p.wochen.map((x, i) => ({ wert: planKm(x.tage), name: (schritt < 80 ? 'W ' : 'Woche ') + (i + 1) })), jetzt: p === jetzt ? wocheMit(p, h) : -1, gewaehlt: w,
+      waehle: (i) => planZeigen({ woche: i, reiter: 'woche' }) }));
+}
+
+/* ---------- Zwei Seiten zum Wischen ---------- */
+
+let seite = 0;
+const blaettern = (zu) => (e) => {
+  e.preventDefault();
+  inhalt.scrollTo({ left: zu * inhalt.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+};
+
+function ansichtSeiten() {
+  return [el('section', { class: 'uebersicht', 'aria-label': 'Läufe' }, ansichtUebersicht()), el('section', { class: 'uebersicht planseite', 'aria-label': 'Trainingsplan' }, planTeile()),
+    el('div', { class: 'punkte' }, ['Läufe', 'Trainingsplan'].map((name, i) => el('button', { 'aria-label': name, onclick: blaettern(i) })))];
+}
+
+function zeigeSeite() {
+  document.querySelectorAll('.punkte button').forEach((b, i) => { if (i === seite) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+}
+
+inhalt.addEventListener('scroll', () => {
+  if (!inhalt.classList.contains('seiten')) return;
+  const neu = Math.round(inhalt.scrollLeft / inhalt.clientWidth);
+  if (neu === seite) return;
+  seite = neu;
+  history.replaceState(null, '', seite ? '#/plan' : '#/laeufe'); // damit „Zurück“ wieder auf dieser Seite landet
+  herkunft = seite ? ['#/plan', 'Plan'] : ['#/laeufe', 'Läufe'];
+  zeigeSeite();
+}, { passive: true });
 
 /* ---------- Navigation ---------- */
 
 const ANSICHTEN = {
   laeufe: [ansichtLaeufe, 'laeufe'], lauf: [ansichtLauf, 'laeufe'], gesamt: [ansichtGesamt, 'laeufe'], neu: [() => ansichtFormular(), 'laeufe'], bearbeiten: [ansichtFormular, 'laeufe'],
   statistik: [ansichtStatistik, 'statistik'], strecke: [ansichtStrecke, 'statistik'], schuhe: [ansichtSchuhe, 'schuhe'], schuh: [ansichtSchuhFormular, 'schuhe'],
-  daten: [ansichtDaten, 'daten'], pruefen: [ansichtPruefen, 'daten']
+  plan: [ansichtPlan, 'plan'], daten: [ansichtDaten, 'daten'], pruefen: [ansichtPruefen, 'daten']
 };
 
-let lauf = 0;
+const HAUPTSEITEN = ['laeufe', 'statistik', 'schuhe', 'plan'];
+let lauf = 0, gezeichnetAm = '';
 async function zeichne(nachOben = true) {
   const dieser = ++lauf;
   const [, name = '', wert] = location.hash.split('/');
   const [ansicht, reiter] = ANSICHTEN[name] || ANSICHTEN.laeufe;
-  const alles = quer.matches && !wert && [ansichtLaeufe, ansichtStatistik, ansichtSchuhe].includes(ansicht);
-  const teile = alles ? ansichtUebersicht() : await ansicht(wert && decodeURIComponent(wert));
+  const alles = quer.matches && !wert && [ansichtLaeufe, ansichtStatistik, ansichtSchuhe, ansichtPlan].includes(ansicht);
+  const teile = alles ? ansichtSeiten() : await ansicht(wert && decodeURIComponent(wert));
   if (dieser !== lauf) return; // inzwischen wurde weitergeblättert
   if (alles || ansicht === ansichtSchuhe) schuhListe = alles ? '#/schuhe' : '#/schuhe/alle';
   if (name === 'strecke') herkunft = [location.hash, 'Läufe nach Strecke'];
   else if (name === 'laeufe' && wert) herkunft = [location.hash, schuhName(wert) || 'Läufe ohne Schuh'];
+  else if (ansicht === ansichtPlan) herkunft = ['#/plan', 'Plan'];
   else if (ansicht === ansichtLaeufe || alles) herkunft = ['#/laeufe', 'Läufe'];
   const vorher = [...gescrollt];
-  inhalt.classList.toggle('uebersicht', alles);
+  gezeichnetAm = heute();
+  inhalt.classList.toggle('seiten', alles);
   inhalt.replaceChildren(...[teile].flat(Infinity).filter(Boolean));
   if (alles) {
+    seite = ansicht === ansichtPlan ? 1 : 0;
+    inhalt.scrollLeft = seite * inhalt.clientWidth;
+    zeigeSeite();
     fuelleUebersicht();
-    document.querySelectorAll('.rolle').forEach((r, i) => { r.scrollTop = vorher[i]; });
+    fuellePlan();
+    document.querySelectorAll('.rolle').forEach((r, i) => { r.scrollTop = vorher[i] || 0; });
   }
   for (const a of document.querySelectorAll('#menue a')) {
     if (a.dataset.fuer.split(' ').includes(reiter)) a.setAttribute('aria-current', 'page');
@@ -645,17 +836,25 @@ async function zeichne(nachOben = true) {
 // Beim Drehen nur die Übersichten neu zeichnen, damit angefangene Eingaben erhalten bleiben.
 quer.addEventListener('change', sicher(async () => {
   const name = location.hash.split('/')[1] || 'laeufe';
-  if (['laeufe', 'statistik', 'schuhe'].includes(name)) await zeichne();
+  if (HAUPTSEITEN.includes(name)) await zeichne();
+}));
+// Am nächsten Tag stimmt „Heute“ sonst nicht mehr, wenn Android die App nur aus dem Hintergrund holt.
+document.addEventListener('visibilitychange', sicher(async () => {
+  const name = location.hash.split('/')[1] || 'laeufe';
+  if (document.visibilityState !== 'visible') return;
+  planAbgleich();
+  if (gezeichnetAm !== heute() && HAUPTSEITEN.includes(name)) { planWahl.tag = planWahl.woche = null; await zeichne(false); }
 }));
 let groesse = 0;
 window.addEventListener('resize', () => {
   clearTimeout(groesse);
-  groesse = setTimeout(() => { if (inhalt.classList.contains('uebersicht') && quer.matches) fuelleUebersicht(); }, 150);
+  groesse = setTimeout(() => { if (inhalt.classList.contains('seiten') && quer.matches) { fuelleUebersicht(); fuellePlan(); } }, 150);
 });
 window.addEventListener('hashchange', sicher(() => zeichne()));
 try {
   await laden();
   await zeichne();
+  planAbgleich();
 } catch (e) {
   console.error(e);
   inhalt.replaceChildren(el('p', { class: 'leer' }, 'Der Speicher des Browsers ist nicht erreichbar. Im privaten Modus funktioniert die App nicht.'));

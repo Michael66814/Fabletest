@@ -7,6 +7,8 @@ import { leseFit } from '../js/fit.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as st from '../js/stats.js';
+import * as pl from '../js/plan.js';
+import { verschliesse, oeffne } from '../js/planpost.js';
 
 const lauf = (id, datum, km, zeit, mehr = {}) => ({ id, datum, distanz: km * 1000, dauer: zeit, schuhId: null, hatSpur: false, best: null, notiz: '', ...mehr });
 
@@ -133,6 +135,31 @@ test('Zusammengezählte Läufe eines Tages gelten als ein Lauf, bei den Schuhen 
   assert.equal(st.schuhKm([{ id: 'a', startKm: 0 }], l).schuhe[0].distanz, 12000);
   const garmin = lauf(9, '2026-01-05', 12, 3600, { hatSpur: true });
   assert.equal(st.abgleich(l, [garmin]).ergaenzt[0].neu.zusammen, true);
+});
+
+const plan = (name, von, bis, mehr = {}) => ({ format: 'laufplan', version: 1, name, wochen: [{ tage: [{ datum: von, titel: 'Lauf', km: 8 }, { datum: bis, titel: 'Frei' }] }], ...mehr });
+
+test('Trainingsplan: Prüfung, aktueller Plan und Austausch', () => {
+  assert.equal(pl.lesePlan(JSON.stringify(plan('A', '2026-01-01', '2026-01-31'))).name, 'A');
+  assert.throws(() => pl.lesePlan('{'), /kein lesbarer/);
+  assert.throws(() => pl.lesePlan(JSON.stringify(plan('A', '2026-02-30', '2026-03-01'))), /unvollständig/);
+  const [a, b, c] = [plan('A', '2026-01-01', '2026-01-31'), plan('B', '2026-02-01', '2026-02-28'), plan('C', '2026-04-01', '2026-04-30')];
+  assert.equal(pl.aktueller([c, a, b], '2026-01-31'), a);
+  assert.equal(pl.aktueller([c, a, b], '2026-02-01'), b);
+  assert.equal(pl.aktueller([c, a, b], '2026-03-05'), c);
+  assert.equal(pl.aktueller([a, b], '2026-03-05'), null);
+  assert.deepEqual(pl.einordnen([a, b], plan('B neu', '2026-02-01', '2026-03-07')).map((p) => p.name), ['A', 'B neu']);
+});
+
+test('verschlüsselter Plan lässt sich nur mit dem privaten Schlüssel öffnen', async () => {
+  const paar = () => crypto.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['wrapKey', 'unwrapKey']);
+  const jwk = async (k) => { const { key_ops, ...r } = await crypto.subtle.exportKey('jwk', k); return r; };
+  const [k, fremd] = await Promise.all([paar(), paar()]);
+  const post = await verschliesse('Größe: 8 × 1′', await jwk(k.publicKey));
+  assert.equal(await oeffne(post, await jwk(k.privateKey)), 'Größe: 8 × 1′');
+  await assert.rejects(oeffne(post, await jwk(fremd.privateKey)));
+  const oeffentlich = JSON.parse(readFileSync(new URL('../plan/schluessel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(oeffentlich).sort(), ['alg', 'e', 'kty', 'n'], 'hier darf nur der öffentliche Teil liegen');
 });
 
 test('sw.js kennt alle Dateien und trägt die Kennung ihres Inhalts', () => {
