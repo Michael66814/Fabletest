@@ -42,7 +42,7 @@ export function saeulen({ titel, werte, hoehe: H, schritt = 27, waehle }) {
 }
 
 /* Dieselben Werte als Hügelkette. `links` und `rechts` sind Ränder, in denen der Hang nur ausläuft. */
-export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle, jetzt = werte.length - 1, gewaehlt }) {
+export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle, jetzt = werte.length - 1, gewaehlt, zeige }) {
   const B = links + werte.length * schritt + rechts, fuss = H - 36;
   const max = Math.max(...werte.map((w) => w.wert), 1), hub = Math.max(40, H - 128);
   const p = werte.map((w, i) => [links + (i + 0.5) * schritt, fuss - w.wert / max * hub]);
@@ -61,7 +61,7 @@ export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle,
     waehle(i);
   } }, svg('rect', { class: 'treffer', x: links + i * schritt, y: fuss - hub - 28, width: schritt, height: H - fuss + hub + 28 }),
   svg('circle', { cx: p[i][0], cy: p[i][1], r: i === jetzt ? 6 : 3.5 }),
-  text('wert', p[i][0], p[i][1] - 11, String(Math.round(wert))), text('name', p[i][0], H - 11, name)));
+  text('wert', p[i][0], p[i][1] - 11, zeige ? zeige(wert) : String(Math.round(wert))), text('name', p[i][0], H - 11, name)));
   g.append(...gruppen);
   const w = wischen(titel, g);
   // Links liegt die Laufliste über den Hügeln: Dort keine Zahlen durchscheinen lassen.
@@ -172,4 +172,26 @@ export function linie({ titel, punkte, umgekehrt = false, achseY, achseX, ablese
   r = rahmen(titel, g, ablesen, letzter.i);
   waehle(letzter);
   return r.figur;
+}
+
+/* Punktwolke über der Zeit mit geglätteter Linie; kleine Werte (schnelles Tempo) stehen oben.
+   punkte: [{x, y, farbe, name}], linie: [{x, y}], achseX: [[x, Text]] */
+export function wolke({ titel, punkte, linie: verlauf, achseX, achseY, breite: B, hoehe: H, waehle, gewaehlt }) {
+  const L = 46, R = 14, O = 14, U = 28;
+  const x0 = punkte[0].x, spanne = Math.max(1, punkte.at(-1).x - x0), werte = punkte.map((p) => p.y);
+  const min = Math.floor((Math.min(...werte) - 5) / 15) * 15, max = Math.ceil((Math.max(...werte) + 5) / 15) * 15;
+  const px = (x) => L + 14 + (x - x0) / spanne * (B - L - R - 28), py = (y) => O + (y - min) / (max - min) * (H - O - U);
+  const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, class: 'wolke', role: 'img', 'aria-label': titel });
+  for (let y = min; y <= max; y += max - min > 90 ? 30 : 15) {
+    g.append(svg('line', { class: 'gitter', x1: L, x2: B - R, y1: py(y), y2: py(y) }), svg('text', { class: 'achse', x: L - 8, y: py(y) + 4.5, 'text-anchor': 'end' }, achseY(y)));
+  }
+  let frei = 0;
+  for (const [x, name] of achseX) if (px(x) >= frei) { g.append(text('achse', px(x), H - 6, name)); frei = px(x) + 44; }
+  g.append(svg('path', { class: 'verlauf', d: verlauf.map((p, i) => `${i ? 'L' : 'M'}${px(p.x).toFixed(1)} ${py(p.y).toFixed(1)}`).join('') }));
+  const gruppen = punkte.map((p, i) => svg('g', { class: 'laufwahl' + (i === gewaehlt ? ' gewaehlt' : ''), onclick: () => {
+    gruppen.forEach((a, j) => a.classList.toggle('gewaehlt', i === j));
+    waehle(i);
+  } }, svg('title', null, p.name), svg('circle', { class: 'treffer', cx: px(p.x), cy: py(p.y), r: 15 }), svg('circle', { class: 'ort', cx: px(p.x), cy: py(p.y), r: 6.5, fill: p.farbe })));
+  g.append(...gruppen);
+  return g;
 }

@@ -2,10 +2,10 @@ import { el, meldung, frage } from './ui.js';
 import * as db from './db.js';
 import { km, dauer, pace, tempo, datum, datumKurz, datumLang, monatJahr, ausIso, leseKm, leseDauer, tageStundenMinuten } from './format.js';
 import * as st from './stats.js';
-import { saeulen, huegel, punktejahr, linie } from './charts.js';
+import { saeulen, huegel, punktejahr, linie, wolke } from './charts.js';
 import { strecke } from './karte.js';
 import { leseDateien, ausTabelle, heute } from './import.js';
-import { lesePlan, alleTage, planKm, zeitraum, aktueller, wocheMit, einordnen } from './plan.js';
+import { lesePlan, alleTage, planKm, zeitraum, aktueller, wocheMit, einordnen, gueltigerTausch, mitTausch, tausche, neueHarteFolgen } from './plan.js';
 import { oeffne } from './planpost.js';
 
 const inhalt = document.getElementById('inhalt');
@@ -51,7 +51,7 @@ const zeitText = (sek) => tageStundenMinuten(sek).map((x) => x.join(' ')).join('
 const laufzeit = (sek) => el('div', { class: 'kachel laufzeit' }, el('span', null, 'Laufzeit'),
   el('b', null, tageStundenMinuten(sek).map(([zahl, was], i) => [i ? ' ' : '', einheit(String(zahl), was)])));
 const kachel = (titel, wert) => el('div', { class: 'kachel' }, el('span', null, titel), el('b', null, wert));
-const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + (quer.matches && ['#/laeufe', '#/statistik', '#/schuhe', '#/plan'].includes(ziel) ? 'Übersicht' : text));
+const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + (quer.matches && ['#/laeufe', '#/statistik', '#/schuhe', '#/plan', '#/form'].includes(ziel) ? 'Übersicht' : text));
 
 const FARBEN = ['#0b7a5b', '#6a4be0', '#f0702a', '#1c7ed6', '#c2307a', '#a67c00', '#37474f', '#d6336c'];
 const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id); return i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]; };
@@ -73,6 +73,24 @@ const unbekannt = (e) => e.schuh.weg && !e.anzahl && !e.distanz;
 const tagMonat = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
 const wochentag = (iso) => ausIso(iso).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 const monatKurz = (iso) => ausIso(iso).toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3) + (iso.slice(5, 7) === '01' ? ' ' + iso.slice(2, 4) : '');
+
+/* ---------- Sicherung ---------- */
+
+const sichern = sicher(async () => {
+  const url = URL.createObjectURL(await db.sicherung());
+  el('a', { href: url, download: `laufbuch-sicherung-${heute()}.json.gz` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  await speichern((a) => a.setze('einstellungen', { id: 'gesichert', wert: heute() }));
+  meldung('Sicherung heruntergeladen.');
+  zeichne(false);
+});
+
+/* Erinnert, wenn die letzte Sicherung über vier Wochen her ist. */
+function sicherungsHinweis() {
+  const tage = stand.einst.gesichert ? Math.round((ausIso(heute()) - ausIso(stand.einst.gesichert)) / 864e5) : null;
+  if (!stand.laeufe.length || (tage !== null && tage <= 28)) return null;
+  return el('p', { class: 'erinnerung' }, el('span', null, tage === null ? 'Noch keine Sicherung' : `Letzte Sicherung vor ${tage} Tagen`), el('button', { onclick: sichern }, 'Jetzt sichern'));
+}
 
 /* ---------- Läufe ---------- */
 
@@ -101,6 +119,7 @@ function ansichtLaeufe(filter) {
     const seit = (ab) => km(st.summe(liste.filter((l) => l.datum >= ab)).distanz);
     kopf = [
       el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
+      sicherungsHinweis(),
       liste.length > 0 && el('div', { class: 'kacheln' },
         kachel('Diese Woche', einheit(seit(st.montag(h)), 'km')),
         kachel('Dieser Monat', einheit(seit(h.slice(0, 7) + '-01'), 'km')),
@@ -342,6 +361,7 @@ function ansichtStatistik() {
     el('div', { class: 'kacheln' }, kachel('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
       kachel('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')),
       laufzeit(gesamt.dauer)),
+    el('p', null, el('a', { href: '#/form' }, 'Form (Test)')),
     el('h2', null, 'Dein Jahr'), el('p', { class: 'hinweis', id: 'zeitraum' }, jahrZeitraum()), jahrDiagramm(breite, 340),
     wochenDiagramm(170),
     diagramm('Kilometer pro Monat', m, monatJahr, (o) => saeulen({ ...o, hoehe: 170, schritt: 34, werte: m.map((x) => ({ wert: x.distanz / 1000, name: monatKurz(x.ab) })) })),
@@ -464,13 +484,7 @@ function ansichtDaten() {
     el('section', null, el('h2', null, 'Sicherung'),
       el('p', null, 'Deine Läufe liegen nur auf diesem Gerät. Löschst du die App oder die Browserdaten, sind sie weg. Speichere deshalb ab und zu eine Sicherung.'),
       el('p', { class: 'hinweis' }, stand.einst.gesichert ? `Letzte Sicherung: ${datum(stand.einst.gesichert)}` : 'Noch keine Sicherung gespeichert.'),
-      el('button', { class: 'knopf breit', onclick: sicher(async () => {
-        const url = URL.createObjectURL(await db.sicherung());
-        el('a', { href: url, download: `laufbuch-sicherung-${heute()}.json.gz` }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        await speichern((a) => a.setze('einstellungen', { id: 'gesichert', wert: heute() }));
-        zeichne(false);
-      }) }, 'Sicherung herunterladen'),
+      el('button', { class: 'knopf breit', onclick: sichern }, 'Sicherung herunterladen'),
       wieder, el('label', { class: 'knopf leise breit', for: 'wieder' }, 'Sicherung einspielen')),
     el('p', { class: 'hinweis' }, 'In der Sicherung stehen auch deine Strecken. Gib sie nicht weiter.'), fassung];
 }
@@ -544,7 +558,7 @@ function ansichtPruefen() {
 
 /* ---------- Übersicht im Querformat ---------- */
 
-const gescrollt = [0, 0, 0]; // Laufliste, Schuhe und Plantag: nach einem Lauf an derselben Stelle weiterlesen
+const gescrollt = [0, 0, 0, 0]; // Laufliste, Schuhe, Plantag und Form: nach einem Lauf an derselben Stelle weiterlesen
 const rolle = (i, attr, ...inhaltTeile) => el('div', { ...attr, class: 'rolle ' + (attr.class || ''), onscroll: (e) => { gescrollt[i] = e.target.scrollTop; } }, inhaltTeile);
 const zahl = (name, wert) => el('span', null, name, el('b', null, wert));
 
@@ -584,6 +598,7 @@ function ansichtUebersicht() {
   return [
     el('div', { class: 'blatt b-laeufe' },
       el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'textknopf', href: '#/plan', onclick: blaettern(1) }, 'Plan'), el('a', { class: 'textknopf', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
+      sicherungsHinweis(),
       da ? [el('div', { class: 'zahlen' }, zahl('Woche', seit(st.montag(h))), zahl('Monat', seit(h.slice(0, 7) + '-01')), zahl('Jahr', seit(h.slice(0, 4) + '-01-01'))),
         rolle(0, {}, kurzeLaufliste()), jahresTabelle(false), wochenDiagramm(142)]
         : el('div', { class: 'leer' }, el('p', null, 'Noch keine Läufe. Hol sie aus einer Garmin-Datei oder deiner Tabelle, oder trag einen Lauf von Hand ein.'),
@@ -621,10 +636,17 @@ const gelaufenIn = (von, bis) => stand.gesamt.filter((l) => l.datum >= von && l.
 const summeKm = (laeufe) => km(st.summe(laeufe).distanz);
 const zweispaltig = (zeilen, klasse) => el('table', { class: klasse }, el('tbody', null, zeilen.map((z) => el('tr', null, Array.isArray(z) ? z.map((t) => el('td', null, t)) : el('td', { colspan: 2 }, z)))));
 
+/* Getauschte Tage bleiben, außer der neue Plan enthält den Tausch schon selbst. */
+function planAblegen(a, alt, p) {
+  const { von } = zeitraum(p), tausch = stand.einst.plantausch || {};
+  a.setze('einstellungen', { id: 'plaene', wert: einordnen(alt, p) });
+  if (tausch[von]) a.setze('einstellungen', { id: 'plantausch', wert: { ...tausch, [von]: gueltigerTausch(p, tausch[von]) } });
+}
+
 async function planLaden(datei) {
   const { schluessel, ...p } = lesePlan(await datei.text()), alt = stand.einst.plaene || [];
   await speichern((a) => {
-    a.setze('einstellungen', { id: 'plaene', wert: einordnen(alt, p) });
+    planAblegen(a, alt, p);
     if (schluessel) a.setze('einstellungen', { id: 'planschluessel', wert: schluessel });
   });
   Object.assign(planWahl, { name: null, woche: null, tag: null, reiter: 'woche' });
@@ -644,7 +666,7 @@ async function planHolen() {
   const neu = !alt.some((x) => JSON.stringify(x) === JSON.stringify(p));
   await speichern((a) => {
     a.setze('einstellungen', { id: 'planfassung', wert: post.iv });
-    if (neu) a.setze('einstellungen', { id: 'plaene', wert: einordnen(alt, p) });
+    if (neu) planAblegen(a, alt, p);
   });
   if (!neu) return;
   meldung('Dein Trainingsplan wurde aktualisiert.');
@@ -668,8 +690,101 @@ function planZeigen(neu) {
   if ('tag' in neu) (document.querySelector('.b-tag') || inhalt).scrollIntoView({ block: 'nearest' });
 }
 
+const plaeneMitTausch = () => (stand.einst.plaene || []).map((p) => mitTausch(p, stand.einst.plantausch?.[zeitraum(p).von]));
+
+/* Tage ohne Lauf lassen sich abhaken, Läufe hakt die App selbst ab. */
+const abhakbar = (t) => !t.km && !/^frei\b/i.test(t.titel) && t.datum <= heute();
+const erledigt = (t) => abhakbar(t) && !!stand.einst.planerledigt?.[t.datum];
+const ohneTage = (haken = {}, von, bis) => Object.fromEntries(Object.entries(haken).filter(([d]) => d < von || d > bis));
+
+async function abhaken(t) {
+  const { [t.datum]: war, ...rest } = stand.einst.planerledigt || {};
+  await speichern((a) => a.setze('einstellungen', { id: 'planerledigt', wert: war ? rest : { ...rest, [t.datum]: true } }));
+  planZeigen({});
+}
+
+/* Speichert die Änderung an den getauschten Tagen. herkunftTag: woher das Häkchen eines Tages kommt */
+async function tauschSpeichern(p, neu, herkunftTag) {
+  const haken = { ...stand.einst.planerledigt };
+  for (const [ort, her] of Object.entries(herkunftTag)) { if (stand.einst.planerledigt?.[her]) haken[ort] = true; else delete haken[ort]; }
+  await speichern((a) => {
+    a.setze('einstellungen', { id: 'plantausch', wert: { ...stand.einst.plantausch, [zeitraum(p).von]: neu } });
+    a.setze('einstellungen', { id: 'planerledigt', wert: haken });
+  });
+}
+
+const planRoh = (p) => stand.einst.plaene.find((x) => x.name === p.name);
+const tauschVon = (p) => stand.einst.plantausch?.[zeitraum(p).von] || {};
+
+async function tageTauschen(p, a, b) {
+  await tauschSpeichern(p, tausche(planRoh(p), tauschVon(p), a, b), { [a]: b, [b]: a });
+  planZeigen({});
+  meldung(`${kurzTag(a)} und ${kurzTag(b)} getauscht.`);
+}
+
+async function tauschZuruecknehmen(p, tage) {
+  const alt = tauschVon(p), hier = tage.filter((t) => alt[t.datum]);
+  await tauschSpeichern(p, Object.fromEntries(Object.entries(alt).filter(([d]) => !hier.some((t) => t.datum === d))), Object.fromEntries(hier.map((t) => [alt[t.datum].von, t.datum])));
+  planZeigen({});
+  meldung('Die Woche ist wieder wie im Plan.');
+}
+
+/* Lange drücken hebt einen Tag an, dann lässt er sich auf einen anderen ziehen. */
+function verschiebbar(liste, tauschen) {
+  const zeilen = () => [...liste.children];
+  const tagfeld = (i) => zeilen()[i].querySelector('.wann');
+  let zug = null, sperre = false;
+  const ende = () => {
+    if (!zug) return;
+    clearTimeout(zug.uhr);
+    liste.classList.remove('zieht');
+    zug.tage?.forEach((t, i) => { tagfeld(i).textContent = t; });
+    for (const z of zeilen()) { z.classList.remove('gezogen'); z.style.transform = ''; }
+    zug = null;
+  };
+  const heben = () => {
+    zug.an = true;
+    zug.tage = zeilen().map((z, i) => tagfeld(i).textContent);
+    zug.orte = zeilen().map((z) => ({ oben: z.offsetTop, hoehe: z.offsetHeight }));
+    liste.classList.add('zieht');
+    zeilen()[zug.von].classList.add('gezogen');
+    navigator.vibrate?.(30);
+  };
+  liste.addEventListener('pointerdown', (e) => {
+    const von = zeilen().findIndex((z) => z.contains(e.target));
+    sperre = false;
+    ende();
+    if (von < 0 || !e.isPrimary || e.button) return;
+    zug = { von, nach: von, x: e.clientX, y: e.clientY, id: e.pointerId, uhr: setTimeout(heben, 450) };
+  });
+  liste.addEventListener('pointermove', (e) => {
+    if (!zug || e.pointerId !== zug.id) return;
+    const dy = e.clientY - zug.y;
+    if (!zug.an) { if (Math.hypot(e.clientX - zug.x, dy) > 10) ende(); return; }
+    if (!liste.hasPointerCapture(e.pointerId)) liste.setPointerCapture(e.pointerId);
+    const o = zug.orte, ich = o[zug.von], letzter = o.at(-1);
+    const oben = Math.max(o[0].oben, Math.min(letzter.oben + letzter.hoehe - ich.hoehe, ich.oben + dy)), mitte = oben + ich.hoehe / 2;
+    zug.nach = o.findLastIndex((x) => x.oben <= mitte);
+    // Die Einheit, mit der getauscht würde, rückt schon einmal an den freien Platz. Das Datum gehört zum Platz.
+    zug.tage.forEach((t, i) => { tagfeld(i).textContent = zug.tage[i === zug.von ? zug.nach : i === zug.nach ? zug.von : i]; });
+    zeilen().forEach((z, i) => { z.style.transform = i === zug.von ? `translateY(${oben - ich.oben}px)` : i === zug.nach ? `translateY(${ich.oben - o[i].oben}px)` : ''; });
+  });
+  liste.addEventListener('pointerup', sicher(async () => {
+    if (!zug?.an) return ende();
+    const { von, nach } = zug;
+    sperre = true;
+    ende();
+    if (von !== nach) await tauschen(von, nach);
+  }));
+  liste.addEventListener('pointercancel', ende);
+  liste.addEventListener('touchmove', (e) => { if (zug?.an) e.preventDefault(); }, { passive: false }); // sonst blättert die Seite
+  liste.addEventListener('contextmenu', (e) => e.preventDefault());
+  liste.addEventListener('click', (e) => { if (sperre) { sperre = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  return liste;
+}
+
 function planLage() {
-  const plaene = stand.einst.plaene || [], h = heute(), jetzt = aktueller(plaene, h);
+  const plaene = plaeneMitTausch(), h = heute(), jetzt = aktueller(plaene, h);
   const p = plaene.find((x) => x.name === planWahl.name) || jetzt;
   const w = p && Math.min(planWahl.woche ?? wocheMit(p, h), p.wochen.length - 1);
   return { plaene, h, jetzt, p, w };
@@ -681,6 +796,8 @@ function tagInhalt(p, t) {
     el('h2', { class: 'plantitel' }, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
     t.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(t.km), 'km')),
     gelaufen.map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
+    abhakbar(t) && el('button', { class: 'knopf haken' + (erledigt(t) ? '' : ' leise'), 'aria-pressed': String(erledigt(t)), onclick: sicher(() => abhaken(t)) }, erledigt(t) ? '✓ Erledigt' : 'Erledigt'),
+    t.statt && el('p', { class: 'hinweis' }, `Getauscht, im Plan steht das am ${kurzTag(t.statt)}`),
     t.schritte?.length > 0 && el('ul', null, t.schritte.map((s) => el('li', null, s))),
     k && [el('h2', null, k.name), zweispaltig(k.uebungen, 'uebungen')],
     t.hinweis && el('p', { class: 'hinweis' }, t.hinweis)];
@@ -701,7 +818,12 @@ function planTagKarte({ p, h, jetzt }) {
     el('details', null, el('summary', null, 'Plan entfernen'), el('p', { class: 'hinweis' }, `„${p.name}“ verschwindet aus der App. Deine Läufe bleiben.`),
       el('button', { class: 'knopf leise', onclick: sicher(async () => {
         if (!await frage(`„${p.name}“ entfernen?`, 'Entfernen')) return;
-        await speichern((a) => a.setze('einstellungen', { id: 'plaene', wert: stand.einst.plaene.filter((x) => x !== p) }));
+        await speichern((a) => {
+          const { [von]: weg, ...tausch } = stand.einst.plantausch || {};
+          a.setze('einstellungen', { id: 'plaene', wert: stand.einst.plaene.filter((x) => x.name !== p.name) });
+          a.setze('einstellungen', { id: 'plantausch', wert: tausch });
+          a.setze('einstellungen', { id: 'planerledigt', wert: ohneTage(stand.einst.planerledigt, von, bis) });
+        });
         meldung('Plan entfernt.');
         planZeigen({ name: null, woche: null, tag: null });
       }) }, 'Plan entfernen'))];
@@ -710,19 +832,22 @@ function planTagKarte({ p, h, jetzt }) {
 function planWochenKarte({ p, w, h, jetzt }) {
   const woche = p.wochen[w], tage = woche.tage, von = tage[0].datum, bis = tage.at(-1).datum;
   const knopf = (zu, zeichen, name) => el('button', { 'aria-label': name, disabled: zu < 0 || zu >= p.wochen.length, onclick: () => planZeigen({ woche: zu }) }, zeichen);
-  const ist = gelaufenIn(von, bis);
+  const ist = gelaufenIn(von, bis), getauscht = tage.some((t) => t.statt), hart = getauscht ? neueHarteFolgen(planRoh(p), p).filter((f) => f.some((d) => d >= von && d <= bis)) : [];
+  const zeilen = (l) => (p === jetzt ? verschiebbar(l, (a, b) => tageTauschen(p, tage[a].datum, tage[b].datum)) : l);
   return [
     el('div', { class: 'kopf' }, el('div', { class: 'blaettern' }, knopf(w - 1, '‹', 'Vorige Woche'), el('h1', null, `Woche ${w + 1}`), knopf(w + 1, '›', 'Nächste Woche')),
       el('span', null, [spanne(von, bis), woche.name].filter(Boolean).join(' · ')), planReiter()),
-    el('p', { class: 'hinweis' }, (von <= h ? `${summeKm(ist)} von ${ganzeKm(planKm(tage))} km gelaufen` : `${ganzeKm(planKm(tage))} km geplant`) + (woche.hinweis ? `. ${woche.hinweis}` : '')),
-    el('ul', { class: 'planwoche' }, tage.map((t) => {
+    el('p', { class: 'hinweis' }, (von <= h ? `${summeKm(ist)} von ${ganzeKm(planKm(tage))} km gelaufen` : `${ganzeKm(planKm(tage))} km geplant`) + (woche.hinweis && !hart.length ? `. ${woche.hinweis}` : ''),
+      hart.length > 0 && el('b', { class: 'warnung' }, `. Zwei harte Tage hintereinander: ${hart.map((f) => f.map(wochentag).join(' und ')).join(', ')}`),
+      getauscht && [' ', el('button', { class: 'textlink', onclick: sicher(() => tauschZuruecknehmen(p, tage)) }, 'Tausch zurücknehmen')]),
+    zeilen(el('ul', { class: 'planwoche' }, tage.map((t) => {
       const l = gelaufenIn(t.datum, t.datum), kern = (t.schritte || []).filter((x) => !/^(Ein|Aus)laufen/.test(x)).join(' · ');
       return el('li', null, el('button', { class: 'plantagzeile' + (t.datum === h ? ' heutig' : '') + (t.datum === planWahl.tag ? ' offen' : ''), onclick: () => planZeigen({ tag: t.datum === h && p === jetzt ? null : t.datum }) },
         el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
         quer.matches && el('span', { class: 'kurz' }, kern),
-        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`)),
+        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`), erledigt(t) && el('span', { class: 'ist' }, '✓ erledigt')),
         !quer.matches && kern && el('span', { class: 'kurz' }, kern)));
-    }))];
+    })))];
 }
 
 const planReiter = () => el('div', { class: 'reiter' }, [['woche', 'Woche'], ['alte', 'Vergangene Pläne']].map(([id, name]) =>
@@ -765,7 +890,63 @@ function fuellePlan() {
       waehle: (i) => planZeigen({ woche: i, reiter: 'woche' }) }));
 }
 
-/* ---------- Zwei Seiten zum Wischen ---------- */
+/* ---------- Form (Test) ---------- */
+
+/* Tempotraining laut Plan zählt nicht als lockerer Lauf, auch wenn keine Notiz dabeisteht. */
+const formLaeufe = () => {
+  const hart = new Set(plaeneMitTausch().flatMap(alleTage).filter((t) => t.hart && !/lang/i.test(t.titel)).map((t) => t.datum));
+  const h = heute(), ab = `${Number(h.slice(0, 4)) - 1}${h.slice(4)}`;
+  return st.lockereLaeufe(stand.gesamt, hart).filter((x) => x.datum >= ab);
+};
+const formText = (x) => `${datum(x.datum)}: ${km(x.lauf.distanz)} km in ${pace(tempo(x.lauf))} /km bei Puls ${pulsVon(x.lauf)}`;
+
+function formTeile() {
+  const l = formLaeufe(), genug = l.length >= 10;
+  const neu = genug && st.mitte(l.slice(-5).map((x) => x.form)), alt = genug && st.mitte(l.slice(-10, -5).map((x) => x.form)), diff = Math.round(alt) - Math.round(neu);
+  // Einzelne Läufe streuen um etwa 20 Sekunden, darunter ist ein Unterschied nicht zu deuten.
+  const urteil = Math.abs(diff) < 20 ? 'Etwa gleich geblieben' : diff > 0 ? 'Schneller geworden' : 'Langsamer geworden';
+  return [
+    rolle(3, { class: 'blatt b-tag plantag' }, el('div', { class: 'kopf' }, el('h1', null, 'Form'), el('span', null, 'Test')),
+      genug ? [el('p', { class: 'hinweis' }, `Tempo bei Puls ${st.FORMPULS}, letzte 5 lockere Läufe`), el('p', { class: 'gross' }, einheit(pace(neu), '/km')),
+        el('h2', { class: 'plantitel' }, urteil), el('p', null, `Die 5 lockeren Läufe davor: ${pace(alt)} /km.`, Math.abs(diff) < 20 && diff !== 0 && ` ${Math.abs(diff)} Sekunden Unterschied können Zufall sein.`)]
+        : el('p', { class: 'leer' }, `Dafür braucht es mindestens 10 lockere Läufe mit Puls aus den letzten 12 Monaten. Bisher sind es ${l.length}.`),
+      el('details', null, el('summary', null, 'So wird gerechnet'), el('p', { class: 'hinweis' }, `Jeder lockere Lauf wird auf Puls ${st.FORMPULS} umgerechnet. Läufst du bei gleichem Puls schneller, wirst du fitter. Hitze, Kälte, Hügel, Schnee und müde Beine verschieben einzelne Läufe, deshalb zählt nur die Richtung über Wochen.`),
+        el('p', { class: 'hinweis' }, 'Nicht dabei sind Läufe unter 5 km, mit Puls über 160, langsamer als 7:15 /km und alles, was nach Notiz oder Plan Tempotraining war.')),
+      l.length > 0 && [el('h2', null, laeufeText(l.length) + ' gewertet'), el('ul', { class: 'liste formliste' }, [...l].reverse().map((x) => el('li', null, el('a', { class: 'zeile', href: laufZiel(x.lauf) },
+        el('span', null, punkte(x.lauf), ' ', datumKurz(x.datum)), el('span', null, `${pace(tempo(x.lauf))} bei ${pulsVon(x.lauf)}`), el('b', null, pace(x.form))))))]),
+    el('div', { class: 'blatt b-woche b-form' }, el('div', { class: 'kopf' }, el('h1', null, 'Lockere Läufe'), el('span', { id: 'formgenau', 'aria-live': 'polite' }, 'Weiter oben ist besser')), el('div', { class: 'platz', id: 'platz-wolke' })),
+    genug && quer.matches && el('div', { class: 'band' }, el('div', { class: 'platz huegelplatz', id: 'platz-form' }))];
+}
+
+function ansichtForm() { requestAnimationFrame(fuelleForm); return formTeile(); }
+
+function fuelleForm() {
+  const platz = document.getElementById('platz-wolke'), l = formLaeufe();
+  if (!platz) return;
+  if (l.length < 2) { platz.replaceChildren(el('p', { class: 'leer' }, 'Noch zu wenige lockere Läufe mit Puls.')); return; }
+  const tag = (iso) => Math.round(ausIso(iso).getTime() / 864e5), p = l.map((x) => ({ x: tag(x.datum), y: x.form, farbe: schuhFarbe(schuheVon(x.lauf)[0]), name: formText(x) }));
+  const kurve = [];
+  for (let x = p[0].x; x < p.at(-1).x; x += 3) kurve.push({ x, y: st.glaette(p, x) });
+  kurve.push({ x: p.at(-1).x, y: st.glaette(p, p.at(-1).x) });
+  const monate = st.monate(stand.laeufe, heute()).filter((m) => m.ab > l[0].datum).map((m) => [tag(m.ab), monatKurz(m.ab)]);
+  platz.replaceChildren(wolke({ titel: `Tempo bei Puls ${st.FORMPULS} über die Zeit`, punkte: p, linie: kurve, achseX: monate, achseY: pace, breite: platz.clientWidth, hoehe: quer.matches ? platz.clientHeight : 300,
+    waehle: (i) => { document.getElementById('formgenau').textContent = `${formText(l[i])}, umgerechnet ${pace(l[i].form)}`; } }));
+
+  const band = document.getElementById('platz-form');
+  if (!band) return;
+  const nach = new Map();
+  for (const x of l) nach.set(x.datum.slice(0, 7), [...(nach.get(x.datum.slice(0, 7)) || []), x.form]);
+  const w = [...nach].map(([m, f]) => ({ ab: m + '-01', anzahl: f.length, form: st.mitte(f) })), langsam = Math.max(...w.map((x) => x.form)) + 25;
+  const karte = document.querySelector('.formseite .b-tag'), links = karte.offsetLeft + karte.offsetWidth + 4, rechts = 14;
+  const genau = el('span', { class: 'genau', 'aria-live': 'polite' }, 'Höher ist schneller');
+  band.replaceChildren(el('div', { class: 'dkopf' }, el('h2', null, `Tempo bei Puls ${st.FORMPULS} pro Monat`), genau),
+    huegel({ titel: 'Form pro Monat', hoehe: band.clientHeight, links, rechts, schritt: Math.max(46, (band.clientWidth - links - rechts) / w.length), zeige: (v) => pace(langsam - v),
+      werte: w.map((x) => ({ wert: langsam - x.form, name: monatKurz(x.ab) })), waehle: (i) => { genau.textContent = `${monatJahr(w[i].ab)}: ${pace(w[i].form)} /km, ${laeufeText(w[i].anzahl)}`; } }));
+}
+
+/* ---------- Seiten zum Wischen ---------- */
+
+const SEITEN = [['#/laeufe', 'Läufe'], ['#/plan', 'Plan'], ['#/form', 'Form']];
 
 let seite = 0;
 const blaettern = (zu) => (e) => {
@@ -775,7 +956,8 @@ const blaettern = (zu) => (e) => {
 
 function ansichtSeiten() {
   return [el('section', { class: 'uebersicht', 'aria-label': 'Läufe' }, ansichtUebersicht()), el('section', { class: 'uebersicht planseite', 'aria-label': 'Trainingsplan' }, planTeile()),
-    el('div', { class: 'punkte' }, ['Läufe', 'Trainingsplan'].map((name, i) => el('button', { 'aria-label': name, onclick: blaettern(i) })))];
+    el('section', { class: 'uebersicht planseite formseite', 'aria-label': 'Form' }, formTeile()),
+    el('div', { class: 'punkte' }, SEITEN.map(([, name], i) => el('button', { 'aria-label': name, onclick: blaettern(i) })))];
 }
 
 function zeigeSeite() {
@@ -787,8 +969,8 @@ inhalt.addEventListener('scroll', () => {
   const neu = Math.round(inhalt.scrollLeft / inhalt.clientWidth);
   if (neu === seite) return;
   seite = neu;
-  history.replaceState(null, '', seite ? '#/plan' : '#/laeufe'); // damit „Zurück“ wieder auf dieser Seite landet
-  herkunft = seite ? ['#/plan', 'Plan'] : ['#/laeufe', 'Läufe'];
+  history.replaceState(null, '', SEITEN[seite][0]); // damit „Zurück“ wieder auf dieser Seite landet
+  herkunft = SEITEN[seite];
   zeigeSeite();
 }, { passive: true });
 
@@ -797,33 +979,35 @@ inhalt.addEventListener('scroll', () => {
 const ANSICHTEN = {
   laeufe: [ansichtLaeufe, 'laeufe'], lauf: [ansichtLauf, 'laeufe'], gesamt: [ansichtGesamt, 'laeufe'], neu: [() => ansichtFormular(), 'laeufe'], bearbeiten: [ansichtFormular, 'laeufe'],
   statistik: [ansichtStatistik, 'statistik'], strecke: [ansichtStrecke, 'statistik'], schuhe: [ansichtSchuhe, 'schuhe'], schuh: [ansichtSchuhFormular, 'schuhe'],
-  plan: [ansichtPlan, 'plan'], daten: [ansichtDaten, 'daten'], pruefen: [ansichtPruefen, 'daten']
+  form: [ansichtForm, 'statistik'], plan: [ansichtPlan, 'plan'], daten: [ansichtDaten, 'daten'], pruefen: [ansichtPruefen, 'daten']
 };
 
-const HAUPTSEITEN = ['laeufe', 'statistik', 'schuhe', 'plan'];
+const HAUPTSEITEN = ['laeufe', 'statistik', 'schuhe', 'plan', 'form'];
 let lauf = 0, gezeichnetAm = '';
 async function zeichne(nachOben = true) {
   const dieser = ++lauf;
   const [, name = '', wert] = location.hash.split('/');
   const [ansicht, reiter] = ANSICHTEN[name] || ANSICHTEN.laeufe;
-  const alles = quer.matches && !wert && [ansichtLaeufe, ansichtStatistik, ansichtSchuhe, ansichtPlan].includes(ansicht);
+  const alles = quer.matches && !wert && [ansichtLaeufe, ansichtStatistik, ansichtSchuhe, ansichtPlan, ansichtForm].includes(ansicht);
   const teile = alles ? ansichtSeiten() : await ansicht(wert && decodeURIComponent(wert));
   if (dieser !== lauf) return; // inzwischen wurde weitergeblättert
   if (alles || ansicht === ansichtSchuhe) schuhListe = alles ? '#/schuhe' : '#/schuhe/alle';
   if (name === 'strecke') herkunft = [location.hash, 'Läufe nach Strecke'];
   else if (name === 'laeufe' && wert) herkunft = [location.hash, schuhName(wert) || 'Läufe ohne Schuh'];
-  else if (ansicht === ansichtPlan) herkunft = ['#/plan', 'Plan'];
+  else if (ansicht === ansichtPlan) herkunft = SEITEN[1];
+  else if (ansicht === ansichtForm) herkunft = SEITEN[2];
   else if (ansicht === ansichtLaeufe || alles) herkunft = ['#/laeufe', 'Läufe'];
   const vorher = [...gescrollt];
   gezeichnetAm = heute();
   inhalt.classList.toggle('seiten', alles);
   inhalt.replaceChildren(...[teile].flat(Infinity).filter(Boolean));
   if (alles) {
-    seite = ansicht === ansichtPlan ? 1 : 0;
+    seite = ansicht === ansichtForm ? 2 : ansicht === ansichtPlan ? 1 : 0;
     inhalt.scrollLeft = seite * inhalt.clientWidth;
     zeigeSeite();
     fuelleUebersicht();
     fuellePlan();
+    fuelleForm();
     document.querySelectorAll('.rolle').forEach((r, i) => { r.scrollTop = vorher[i] || 0; });
   }
   for (const a of document.querySelectorAll('#menue a')) {
@@ -848,7 +1032,7 @@ document.addEventListener('visibilitychange', sicher(async () => {
 let groesse = 0;
 window.addEventListener('resize', () => {
   clearTimeout(groesse);
-  groesse = setTimeout(() => { if (inhalt.classList.contains('seiten') && quer.matches) { fuelleUebersicht(); fuellePlan(); } }, 150);
+  groesse = setTimeout(() => { if (inhalt.classList.contains('seiten') && quer.matches) { fuelleUebersicht(); fuellePlan(); fuelleForm(); } }, 150);
 });
 window.addEventListener('hashchange', sicher(() => zeichne()));
 try {

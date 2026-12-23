@@ -162,6 +162,36 @@ test('verschlüsselter Plan lässt sich nur mit dem privaten Schlüssel öffnen'
   assert.deepEqual(Object.keys(oeffentlich).sort(), ['alg', 'e', 'kty', 'n'], 'hier darf nur der öffentliche Teil liegen');
 });
 
+test('getauschte Tage überstehen eine neue Fassung des Plans', () => {
+  const tag = (datum, titel, hart) => ({ datum, titel, ...(hart && { hart }) });
+  const p = (...titel) => ({ ...plan('A', '2026-01-05', '2026-01-08'), wochen: [{ tage: titel.map((t, i) => tag(`2026-01-0${5 + i}`, t, /!/.test(t))) }] });
+  const titel = (x) => pl.alleTage(x).map((t) => t.titel).join(' ');
+  const roh = p('Kraft', 'Sprint!', 'Locker', 'Lang!');
+  let t = pl.tausche(roh, {}, '2026-01-06', '2026-01-07');
+  const neu = pl.mitTausch(roh, t);
+  assert.equal(titel(neu), 'Kraft Locker Sprint! Lang!');
+  assert.deepEqual(pl.neueHarteFolgen(roh, neu), [['2026-01-07', '2026-01-08']]);
+  assert.equal(titel(roh), 'Kraft Sprint! Locker Lang!');
+  // andere Einheit an einem der Tage: Der Tausch bleibt. Tausch schon im neuen Plan: Er entfällt.
+  const b = p('Kraft', 'Sprint neu!', 'Locker', 'Lang!');
+  assert.equal(titel(pl.mitTausch(b, pl.gueltigerTausch(b, t))), 'Kraft Locker Sprint neu! Lang!');
+  assert.deepEqual(pl.gueltigerTausch(neu, t), {});
+  t = pl.tausche(roh, t, '2026-01-07', '2026-01-05');
+  assert.equal(titel(pl.mitTausch(roh, t)), 'Sprint! Locker Kraft Lang!');
+  t = pl.tausche(roh, pl.tausche(roh, t, '2026-01-07', '2026-01-05'), '2026-01-06', '2026-01-07');
+  assert.deepEqual(t, {});
+});
+
+test('Form: nur lockere Läufe, umgerechnet auf Puls 150', () => {
+  const l = (datum, km, sek, puls, notiz = '') => ({ datum, distanz: km * 1000, dauer: km * sek, puls, notiz });
+  const f = st.lockereLaeufe([l('2026-03-03', 10, 360, 150), l('2026-03-01', 10, 360, 140), l('2026-03-04', 10, 300, 155, '3× 8 min @ 4:10'), l('2026-03-05', 4, 360, 140),
+    l('2026-03-06', 10, 320, 170), l('2026-03-07', 10, 360, null), l('2026-03-08', 10, 340, 150), l('2026-03-09', 18, 340, 150, 'am Ende 5k 4:50'), l('2026-03-10', 9, 360, 150, '6 Steigerungen, bis 0:10 Uhr')], new Set(['2026-03-08']));
+  assert.deepEqual(f.map((x) => [x.datum, Math.round(x.form)]), [['2026-03-01', 336], ['2026-03-03', 360], ['2026-03-10', 360]]);
+  assert.equal(st.mitte([3, 1, 2]), 2);
+  assert.equal(st.mitte([4, 1, 2, 3]), 2.5);
+  assert.equal(Math.round(st.glaette([{ x: 0, y: 10 }, { x: 10, y: 20 }], 5)), 15);
+});
+
 test('sw.js kennt alle Dateien und trägt die Kennung ihres Inhalts', () => {
   const wurzel = new URL('../', import.meta.url), sw = readFileSync(new URL('sw.js', wurzel), 'utf8');
   const [, liste] = /const DATEIEN = (\[[\s\S]*?\]);/.exec(sw);

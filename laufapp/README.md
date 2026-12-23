@@ -61,6 +61,14 @@ legt den Plan verschlüsselt als `plan/plan.json` ab, die App holt ihn beim Öff
 Schlüssel hat. Er steht als `schluessel` in der Plan-Datei, die einmal von Hand geladen wird, und gehört wie der Klartext
 nie ins Repository.
 
+Tage ohne Lauf lassen sich abhaken. In der Wochenansicht tauscht man zwei Tage, indem man einen lange drückt und auf den
+anderen zieht. Der Tausch wird getrennt vom Plan gespeichert und bleibt deshalb auch bei einer neuen Fassung erhalten.
+
+## Form (Test)
+
+Dritte Seite im Querformat: das Tempo lockerer Läufe, umgerechnet auf Puls 150. Welche Läufe zählen, steht in `lockereLaeufe`
+in `js/stats.js`.
+
 ## Läufe nach Strecke
 
 Ein Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km, 10 bis unter 15 km

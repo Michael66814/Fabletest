@@ -199,6 +199,25 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .plantagzeile.offen { box-shadow: inset 0 0 0 2px var(--akzent); border-radius: 10px; }
 .planliste { list-style: none; margin: 0 0 14px; padding: 0; }
 .planliste li { margin: 0; }
+.erinnerung { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 8px; padding: 5px 6px 5px 12px; border-radius: 12px; background: #ffe2c6; color: #5f2d05; font-size: .88em; }
+.erinnerung button { min-height: 34px; padding: 4px 12px; border: 0; border-radius: 9px; background: #fff; color: #5f2d05; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.haken { margin: 0 0 12px; }
+.warnung:not(.knopf) { color: #8a3d00; font-weight: 650; }
+.textlink { padding: 2px 4px; border: 0; background: none; color: var(--akzent); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
+.planwoche { position: relative; }
+.planwoche button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-x pan-y; }
+.planwoche.zieht li { transition: transform .16s; }
+.planwoche li.gezogen { position: relative; z-index: 2; transition: none; }
+.planwoche li.gezogen .plantagzeile { background: #fff; border-radius: 12px; border-color: transparent; box-shadow: 0 6px 20px rgb(21 48 47 / .28); }
+.plantag .formliste { padding: 0; }
+.plantag .formliste li { margin: 0; }
+.formliste .zeile { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--linie); text-decoration: none; font-size: .9em; }
+.wolke .gitter { stroke: var(--linie); }
+.wolke .achse { font-size: 13px; fill: var(--leise); }
+.wolke .verlauf { fill: none; stroke: #0b7a5b; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
+.wolke .laufwahl { cursor: pointer; }
+.wolke .treffer { fill: transparent; }
+.wolke .gewaehlt .ort { stroke: var(--text); stroke-width: 2.5; }
 .b-woche .kopf { flex-wrap: wrap; gap: 4px 12px; margin-top: 18px; }
 .punkte { display: none; }
 
@@ -211,7 +230,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .schuhkarten .schuh { margin: 0; }
   .karte svg { max-height: calc(100vh - 48px); }
 
-  /* Zwei Seiten nebeneinander: Läufe und Trainingsplan. Gewischt wird mit dem Finger, am Ende eines Diagramms geht es zur nächsten Seite. */
+  /* Seiten nebeneinander: Läufe, Trainingsplan und Form. Gewischt wird mit dem Finger, am Ende eines Diagramms geht es zur nächsten Seite. */
   .seiten { display: flex; max-width: none; width: auto; height: 100vh; height: 100dvh; min-height: 640px; margin: 0; padding: 0; border-radius: 0; background: none;
     overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
   .seiten::-webkit-scrollbar { display: none; }
@@ -284,6 +303,8 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .b-woche { grid-area: woche; display: flex; flex-direction: column; padding-top: 12px; padding-bottom: 8px; }
   .uebersicht .b-woche .kopf { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0 0 4px; }
   .b-woche .kopf h1 { white-space: nowrap; }
+  .uebersicht .b-form .kopf { justify-content: space-between; }
+  #platz-wolke { flex: 1; min-height: 0; overflow: hidden; }
   .b-woche .kopf .reiter { margin-left: auto; }
   .b-woche .planwoche, .b-woche .planliste { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .b-woche .planwoche { display: grid; grid-auto-rows: minmax(min-content, 1fr); }

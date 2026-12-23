@@ -205,3 +205,28 @@ export function abgleich(vorhanden, kandidaten) {
   }
   return erg;
 }
+
+/* ---------- Form (Test) ----------
+   Bei lockeren Läufen steigt das Tempo ungefähr im selben Verhältnis wie der Puls. Umgerechnet auf Puls 150
+   lassen sie sich vergleichen: Wird dieses Tempo schneller, wird man fitter. */
+export const FORMPULS = 150;
+const SCHNELL = /@|\d\s*[×x]\s*\d|\b[34]:\d\d\b|sprint|fahrtspiel|intervall|schwelle|test/i;
+
+/* Lockere Läufe mit Puls, ältester zuerst: [{lauf, datum, form}], form in s/km. `harteTage`: Tage mit Tempotraining laut Plan */
+export function lockereLaeufe(laeufe, harteTage = new Set()) {
+  return laeufe.filter((l) => l.puls && l.dauer && l.distanz >= 5000 && l.puls <= 160 && l.dauer / l.distanz * 1000 <= 435 && !harteTage.has(l.datum) &&
+    !(l.teile || [l]).some((t) => SCHNELL.test(t.notiz || '')))
+    .map((l) => ({ lauf: l, datum: l.datum, form: l.dauer / l.distanz * 1000 * l.puls / FORMPULS })).sort((a, b) => a.datum.localeCompare(b.datum));
+}
+
+export function mitte(zahlen) {
+  const z = [...zahlen].sort((a, b) => a - b), m = z.length >> 1;
+  return z.length % 2 ? z[m] : (z[m - 1] + z[m]) / 2;
+}
+
+/* Geglätteter Verlauf: nahe Läufe zählen mehr als entfernte. punkte: [{x, y}] mit x in Tagen */
+export function glaette(punkte, x, breite = 21) {
+  let summe = 0, gewicht = 0;
+  for (const p of punkte) { const g = Math.exp(-0.5 * ((p.x - x) / breite) ** 2); summe += g * p.y; gewicht += g; }
+  return summe / gewicht;
+}
