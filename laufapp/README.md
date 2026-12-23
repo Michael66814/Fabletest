@@ -60,5 +60,6 @@ API ist für Firmen gedacht, und inoffizielle Zugänge fallen immer wieder aus.
 Kein Build-Schritt, keine Abhängigkeiten. `node tools/serve.js` im Hauptordner starten und
 <http://localhost:8080/laufapp/> öffnen. Tests: `npm test` in diesem Ordner.
 
-Neue Dateien müssen in die Liste in `sw.js`, sonst fehlen sie offline. Die Schrift Schibsted Grotesk
+Nach jeder Änderung meldet `npm test` die neue Kennung für `sw.js`. Ohne sie merkt eine geöffnete
+App nichts von der neuen Fassung. Neue Dateien müssen in die Liste in `sw.js`, sonst fehlen sie offline. Die Schrift Schibsted Grotesk
 steht unter der SIL Open Font License (`fonts/OFL.txt`).

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { leseKm, leseDauer, leseDatum, dauer, tageStundenMinuten } from '../js/format.js';
 import { leseTabelle } from '../js/csv.js';
 import { leseFit } from '../js/fit.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import * as st from '../js/stats.js';
 
 const lauf = (id, datum, km, zeit, mehr = {}) => ({ id, datum, distanz: km * 1000, dauer: zeit, schuhId: null, hatSpur: false, best: null, notiz: '', ...mehr });
@@ -117,4 +119,14 @@ test('Zusammengezählte Läufe eines Tages gelten als ein Lauf, bei den Schuhen 
   assert.equal(st.schuhKm([{ id: 'a', startKm: 0 }], l).schuhe[0].distanz, 12000);
   const garmin = lauf(9, '2026-01-05', 12, 3600, { hatSpur: true });
   assert.equal(st.abgleich(l, [garmin]).ergaenzt[0].neu.zusammen, true);
+});
+
+test('sw.js kennt alle Dateien und trägt die Kennung ihres Inhalts', () => {
+  const wurzel = new URL('../', import.meta.url), sw = readFileSync(new URL('sw.js', wurzel), 'utf8');
+  const [, liste] = /const DATEIEN = (\[[\s\S]*?\]);/.exec(sw);
+  const dateien = new Function(`return ${liste}`)().map((d) => (d === './' ? 'index.html' : d)).sort();
+  for (const n of readdirSync(new URL('js/', wurzel))) assert.ok(dateien.includes('js/' + n), `js/${n} fehlt in sw.js`);
+  const h = createHash('sha256');
+  for (const d of dateien) h.update(d).update(readFileSync(new URL(d, wurzel)));
+  assert.equal(/'laufbuch-(\w+)'/.exec(sw)[1], h.digest('hex').slice(0, 6), 'Kennung in sw.js anpassen (LAGER)');
 });

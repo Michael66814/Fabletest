@@ -441,6 +441,8 @@ function ansichtDaten() {
     meldung('Sicherung eingespielt.');
     gehe('#/laeufe');
   }) });
+  const fassung = el('p', { class: 'hinweis' });
+  self.caches?.keys().then((k) => { const n = k.find((x) => x.startsWith('laufbuch-')); if (n) fassung.textContent = 'App-Version ' + n.slice(9); }).catch(() => {});
   return [quer.matches && zurueck('#/laeufe', 'Läufe'), el('h1', null, 'Daten'),
     el('section', null, el('h2', null, 'Läufe importieren'),
       el('p', null, 'Aus Garmin Connect (ZIP oder FIT) oder als Tabelle (CSV). Vor dem Speichern siehst du, was gefunden wurde.'),
@@ -462,7 +464,7 @@ function ansichtDaten() {
         zeichne(false);
       }) }, 'Sicherung herunterladen'),
       wieder, el('label', { class: 'knopf leise breit', for: 'wieder' }, 'Sicherung einspielen')),
-    el('p', { class: 'hinweis' }, 'In der Sicherung stehen auch deine Strecken. Gib sie nicht weiter.')];
+    el('p', { class: 'hinweis' }, 'In der Sicherung stehen auch deine Strecken. Gib sie nicht weiter.'), fassung];
 }
 
 function ansichtPruefen() {
@@ -646,4 +648,18 @@ try {
   console.error(e);
   inhalt.replaceChildren(el('p', { class: 'leer' }, 'Der Speicher des Browsers ist nicht erreichbar. Im privaten Modus funktioniert die App nicht.'));
 }
-navigator.serviceWorker?.register('sw.js').catch((e) => console.warn('Offline-Modus nicht verfügbar:', e));
+
+/* Neue Fassung von selbst laden: beim Start und immer, wenn die App wieder in den Vordergrund kommt.
+   Bei offenen Eingaben wartet das bis zum nächsten Seitenwechsel. */
+const sw = navigator.serviceWorker;
+if (sw) {
+  let veraltet = false;
+  const hatteFassung = !!sw.controller;
+  const beiEingabe = () => ['neu', 'bearbeiten', 'schuh', 'daten', 'pruefen'].includes(location.hash.split('/')[1]) || document.querySelector('dialog[open]');
+  const auffrischen = () => { if (veraltet && !beiEingabe()) location.reload(); };
+  sw.addEventListener('controllerchange', () => { veraltet = hatteFassung; auffrischen(); });
+  window.addEventListener('hashchange', auffrischen);
+  sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') r.update().catch(() => {}); // ohne Netz bleibt die Fassung, wie sie ist
+  })).catch((e) => console.warn('Offline-Modus nicht verfügbar:', e));
+}
