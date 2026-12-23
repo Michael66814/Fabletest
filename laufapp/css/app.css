@@ -52,6 +52,9 @@ ul.liste { list-style: none; margin: 0; padding: 0; }
 .tag b { display: block; font-size: 1.05rem; color: var(--text); }
 .kurznotiz { grid-column: 2 / -1; font-size: .78rem; line-height: 1.3; color: var(--leise); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .lauf .kurznotiz { margin-top: -6px; }
+.notizliste { list-style: none; margin: 16px 0 0; padding: 0; }
+.notizliste li { padding: 8px 0; border-top: 1px solid var(--linie); }
+.notizliste .kurznotiz { -webkit-line-clamp: none; font-size: .9rem; }
 .weite { font-size: 1.45rem; font-weight: 700; letter-spacing: -.02em; }
 .werte { text-align: right; font-size: .92rem; min-width: 0; }
 .werte span { display: block; font-size: .82rem; color: var(--leise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

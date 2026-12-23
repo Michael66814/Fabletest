@@ -177,11 +177,12 @@ export function unplausibel(l) {
 }
 
 /* Vergleicht neue Läufe mit den vorhandenen.
-   neu: hinzufügen · ergaenzt: Garmin-Datei zu einem von Hand notierten Lauf · doppelt: schon da */
+   neu: hinzufügen · ergaenzt: Garmin-Datei zu einem von Hand notierten Lauf
+   notizen: Lauf ist da, seine Notiz aber noch nicht · doppelt: schon da */
 export function abgleich(vorhanden, kandidaten) {
   const ids = new Set(vorhanden.map((l) => l.id));
   const frei = new Set(vorhanden); // jeder vorhandene Lauf passt höchstens zu einem neuen
-  const erg = { neu: [], ergaenzt: [], doppelt: 0 };
+  const erg = { neu: [], ergaenzt: [], notizen: [], doppelt: 0 };
   for (const k of kandidaten) {
     if (ids.has(k.id)) { erg.doppelt++; continue; }
     const passt = (l) => l.datum === k.datum &&
@@ -198,6 +199,8 @@ export function abgleich(vorhanden, kandidaten) {
     if (k.hatSpur) {
       erg.ergaenzt.push({ alt: kandidat, neu: { ...k, schuhId: kandidat.schuhId, notiz: kandidat.notiz || k.notiz, ...(kandidat.zusammen && { zusammen: true }) } });
       ids.add(k.id);
+    } else if (k.notiz && !(kandidat.notiz || '').includes(k.notiz)) {
+      erg.notizen.push({ ...kandidat, notiz: [kandidat.notiz, k.notiz].filter(Boolean).join(' · ') });
     } else erg.doppelt++;
   }
   return erg;

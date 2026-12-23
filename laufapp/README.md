@@ -41,6 +41,7 @@ Unter „Daten“ nimmt die App:
 
 Doppelte Läufe erkennt die App an Datum, Distanz und Zeit. Kommt eine Garmin-Datei zu einem
 schon notierten Lauf, ergänzt sie ihn; Schuh und Notiz bleiben.
+Eine Tabelle trägt bei schon vorhandenen Läufen nur fehlende Notizen nach (`Datum;Distanz;Notiz` genügt).
 
 ## Läufe nach Strecke
 

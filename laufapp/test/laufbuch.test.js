@@ -75,6 +75,17 @@ test('Abgleich: Garmin-Datei ergänzt den notierten Lauf und behält den Schuh',
   assert.deepEqual(r.neu.map((l) => l.id), ['g2']);
 });
 
+test('Abgleich: Tabelle trägt Notizen bei vorhandenen Läufen nach, einmal und ohne etwas zu überschreiben', () => {
+  const da = [lauf('a', '2026-01-01', 10, 3000, { schuhId: 's', puls: 150 }), lauf('b', '2026-01-02', 5, 1500, { notiz: 'kalt' })];
+  const tabelle = [lauf('x', '2026-01-01', 10, null, { notiz: 'Nacht' }), lauf('y', '2026-01-02', 5, null, { notiz: 'Schnee' })];
+  const r = st.abgleich(da, tabelle);
+  assert.deepEqual(r.notizen, [{ ...da[0], notiz: 'Nacht' }, { ...da[1], notiz: 'kalt · Schnee' }]);
+  assert.equal(r.neu.length + r.doppelt, 0);
+  const nochmal = st.abgleich(r.notizen, tabelle);
+  assert.equal(nochmal.notizen.length, 0);
+  assert.equal(nochmal.doppelt, 2);
+});
+
 test('FIT: fremde und abgeschnittene Dateien werden abgelehnt', () => {
   assert.throws(() => leseFit(new ArrayBuffer(4)), /keine FIT-Datei/);
   assert.throws(() => leseFit(new TextEncoder().encode('Das ist nur Text, kein Lauf').buffer), /keine FIT-Datei/);

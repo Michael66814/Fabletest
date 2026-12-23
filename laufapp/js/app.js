@@ -61,7 +61,7 @@ const punkte = (l) => {
   return el('i', { class: 'farbe', stil: { background: f.length > 1 ? `linear-gradient(90deg, ${f.map((x, i) => `${x} ${i * teil}% ${(i + 1) * teil}%`)})` : f[0] } });
 };
 const zeitEinheit = (sek) => (sek ? (sek >= 3599.5 ? 'h' : 'min') : ''); // passend zu 1:05:30 oder 52:30
-const notizVon = (l) => (l.teile || [l]).map((t) => t.notiz).filter(Boolean).join(' · ');
+const notizVon = (l) => [...new Set((l.teile || [l]).map((t) => t.notiz).filter(Boolean))].join(' · ');
 const pulsVon = (l) => (l.puls ? String(Math.round(l.puls)) : '');
 const werte = (l) => el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)} ${zeitEinheit(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, l.puls && `${pulsVon(l)} bpm  ·  `, punkte(l), schuhText(l)));
 const laufZiel = (l) => (l.teile?.length > 1 ? '#/gesamt/' + l.datum : '#/lauf/' + l.id);
@@ -477,6 +477,7 @@ function ansichtPruefen() {
   if (!v) return ansichtDaten();
   const neu = v.neu;
   const verdacht = neu.filter(st.unplausibel);
+  const notizenText = `${v.notizen.length} ${v.notizen.length === 1 ? 'Notiz' : 'Notizen'}`;
   const ohneSchuh = neu.filter((l) => !v.nach.get(l).schuhName);
   // Bei vielen Läufen auf einmal wäre der aktuelle Schuh als Vorgabe meist falsch.
   const wahl = schuhWahl(ohneSchuh.length <= 5 ? stand.einst.schuh : null);
@@ -504,14 +505,17 @@ function ansichtPruefen() {
         a.loesche('laeufe', e.alt.id);
         ablegen(e.neu, [...v.nach.values()].find((x) => x.lauf.id === e.neu.id).spur);
       }
+      for (const l of v.notizen) a.setze('laeufe', l);
     });
     navigator.storage?.persist?.();
     entwurf = null;
-    meldung(`${laeufeText(neu.length + v.ergaenzt.length)} gespeichert.`);
+    const laeufe = neu.length + v.ergaenzt.length;
+    meldung([laeufe && laeufeText(laeufe), v.notizen.length && notizenText].filter(Boolean).join(' und ') + ' gespeichert.');
     gehe('#/laeufe');
   });
   const punkte = [
     v.ergaenzt.length && `${laeufeText(v.ergaenzt.length)} gab es schon von Hand notiert. Garmin-Aufzeichnung und genaue Werte kommen dazu, Schuh und Notiz bleiben.`,
+    v.notizen.length && `${notizenText} für schon vorhandene Läufe. Sonst ändert sich an diesen Läufen nichts.`,
     v.doppelt && `${laeufeText(v.doppelt)} schon vorhanden, übersprungen.`,
     v.andere && `${v.andere.toLocaleString('de-DE')} andere ${v.andere === 1 ? 'Aktivität' : 'Aktivitäten'} übersprungen, das Laufbuch nimmt nur Läufe.`
   ].filter(Boolean);
@@ -524,13 +528,15 @@ function ansichtPruefen() {
     verdacht.length > 0 && el('div', { class: 'achtung' }, el('b', null, 'Bitte noch einmal ansehen'),
       el('ul', null, verdacht.slice(0, 50).map((l) => el('li', null, `${datum(l.datum)}, ${km(l.distanz, 2)} km in ${dauer(l.dauer)}: ${st.unplausibel(l)}`)))),
     ohneSchuh.length > 0 && feld(ohneSchuh.length === neu.length ? 'Schuh für diese Läufe' : `Schuh für die ${ohneSchuh.length} Läufe ohne Angabe`, wahl),
-    neu.length + v.ergaenzt.length > 0 && el('button', { class: 'knopf breit', onclick: uebernehmen }, 'Übernehmen'),
+    neu.length + v.ergaenzt.length + v.notizen.length > 0 && el('button', { class: 'knopf breit', onclick: uebernehmen }, 'Übernehmen'),
     el('a', { class: 'knopf leise breit', href: '#/daten', onclick: () => { entwurf = null; } }, 'Verwerfen'),
     neu.length > 0 && el('table', { class: 'tabelle' },
       el('thead', null, el('tr', null, ['Datum', 'km', 'Zeit', 'Pace', 'Schuh'].map((t) => el('th', { scope: 'col' }, t)))),
       el('tbody', null, [...neu].sort(st.nachZeit).slice(0, 300).map((l) => el('tr', null, el('td', null, datum(l.datum)), el('td', null, km(l.distanz, 2)),
         el('td', null, dauer(l.dauer)), el('td', null, pace(tempo(l))), el('td', null, v.nach.get(l).schuhName || '–'))))),
-    neu.length > 300 && el('p', { class: 'hinweis' }, `und ${neu.length - 300} weitere`)];
+    neu.length > 300 && el('p', { class: 'hinweis' }, `und ${neu.length - 300} weitere`),
+    v.notizen.length > 0 && el('ul', { class: 'notizliste' }, [...v.notizen].sort(st.nachZeit).slice(0, 300).map((l) => el('li', null,
+      el('b', null, `${datum(l.datum)}, ${km(l.distanz, 2)} km`), el('span', { class: 'kurznotiz' }, l.notiz))))];
 }
 
 /* ---------- Übersicht im Querformat ---------- */
