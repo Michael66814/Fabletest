@@ -1,0 +1,33 @@
+/* Hält die App offline bereit. Mit Netz wird immer zuerst die aktuelle Fassung geladen. */
+const LAGER = 'laufbuch-1';
+const DATEIEN = [
+  './', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  ...['app', 'charts', 'csv', 'db', 'fit', 'format', 'import', 'karte', 'stats', 'ui', 'zip'].map((n) => `js/${n}.js`)
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(LAGER).then((c) => c.addAll(DATEIEN.map((d) => new Request(d, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  // Nur eigene alte Stände löschen: Unter derselben Adresse können weitere Apps liegen.
+  e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith('laufbuch-') && n !== LAGER).map((n) => caches.delete(n))))
+    .then(() => self.clients.claim()));
+});
+
+async function antworte(anfrage) {
+  const lager = await caches.open(LAGER);
+  const netz = fetch(anfrage, { cache: 'no-cache' }).then(async (a) => {
+    if (a.ok) await lager.put(anfrage, a.clone());
+    return a;
+  });
+  const gemerkt = await lager.match(anfrage, { ignoreSearch: true });
+  if (!gemerkt) return netz;
+  const geduld = new Promise((fertig) => setTimeout(() => fertig(gemerkt), 3000));
+  return Promise.race([netz.then((a) => (a.ok ? a : gemerkt), () => gemerkt), geduld]);
+}
+
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(antworte(e.request));
+});

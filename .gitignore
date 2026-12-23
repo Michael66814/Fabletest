@@ -1,2 +1,8 @@
 node_modules/
 dist/
+
+# Persönliche Daten aus der Lauf-App
+*.csv
+*.fit
+*.zip
+*.json.gz

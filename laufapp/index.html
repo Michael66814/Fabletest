@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f3f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181a" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<title>Laufbuch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="inhalt"></main>
+<nav id="menue" aria-label="Hauptmenü">
+  <a href="#/laeufe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Läufe</a>
+  <a href="#/statistik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11"/></svg>Statistik</a>
+  <a href="#/schuhe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c2 2 4 2 6 0l5 5c2 1.500 7 1 7 5H3zM3 17v2h18v-2"/></svg>Schuhe</a>
+  <a href="#/daten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Daten</a>
+</nav>
+<div id="meldung" role="status"></div>
+<noscript>Das Laufbuch braucht JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

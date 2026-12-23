@@ -1,0 +1,47 @@
+# Laufbuch
+
+Eine App für Läufe, Statistik und Schuhkilometer. Sie läuft im Browser und lässt sich
+auf Android wie eine normale App installieren. Alle Daten bleiben auf dem Gerät: Es gibt
+kein Konto, keinen Server und keine laufenden Kosten.
+
+## Aufs Handy bringen
+
+Die App braucht eine HTTPS-Adresse. Kostenlos geht das mit GitHub Pages:
+
+1. Im Repository unter **Settings → Pages** bei „Source“ „Deploy from a branch“ wählen,
+   dazu den Branch mit diesem Ordner und `/ (root)`.
+2. Nach ein bis zwei Minuten auf dem Handy in Chrome
+   `https://<name>.github.io/<repository>/laufapp/` öffnen.
+3. Im Chrome-Menü „Zum Startbildschirm hinzufügen“ und dann „Installieren“ wählen.
+
+Veröffentlicht wird nur der Programmcode. **Trainingsdaten, CSV-Dateien und Sicherungen
+gehören nicht ins Repository.**
+
+## Läufe importieren
+
+Unter „Daten“ nimmt die App:
+
+- **ZIP oder FIT aus Garmin Connect**, einzeln oder als Gesamtexport. Übernommen werden nur Läufe.
+- **CSV-Tabellen.** Pflicht sind Datum und Distanz, der Rest ist optional:
+
+  ```
+  Datum;Distanz;Zeit;Schuh;Puls;5 km;Notiz
+  23.05.2026;10,5;52:30;Pegasus;148;;
+  ```
+
+  `5 km` ist die Zeit einer 5-km-Teilstrecke in einem längeren Lauf. Unbekannte Schuhe legt die App an.
+
+Doppelte Läufe erkennt die App an Datum, Distanz und Zeit. Kommt eine Garmin-Datei zu einem
+schon notierten Lauf, ergänzt sie ihn; Schuh und Notiz bleiben.
+
+## Automatischer Abgleich
+
+Den gibt es noch nicht. Die Strava-API setzt seit Juni 2026 ein Strava-Abo voraus, Garmins eigene
+API ist für Firmen gedacht, und inoffizielle Zugänge fallen immer wieder aus.
+
+## Entwickeln
+
+Kein Build-Schritt, keine Abhängigkeiten. `node tools/serve.js` im Hauptordner starten und
+<http://localhost:8080/laufapp/> öffnen. Tests: `npm test` in diesem Ordner.
+
+Neue Dateien müssen in die Liste in `sw.js`, sonst fehlen sie offline.

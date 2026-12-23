@@ -140,3 +140,7 @@ Kein Level hier hat ein Zeitfenster unter 96 ms; das leichteste beginnt bei 154 
 | `node tools/smoke-test.js` | spielt das Spiel in einem unsichtbaren Chromium durch (braucht [Playwright](https://playwright.dev)) |
 | `node tools/build.js` | packt alles in eine einzige Datei `dist/wuerfelflug.html` zum Weitergeben |
 | `node tools/serve.js` | lokaler Webserver |
+
+## Außerdem in diesem Repository
+
+[`laufapp/`](laufapp/README.md): Laufbuch, eine App für Läufe, Statistik und Schuhkilometer.
