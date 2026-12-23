@@ -55,6 +55,8 @@ const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id); return i < 0 ? '
 const punkt = (id) => el('i', { class: 'farbe', stil: { background: schuhFarbe(id) } });
 const schuheVon = (l) => [...new Set((l.teile || [l]).map((t) => (schuhName(t.schuhId) ? t.schuhId : null)))];
 const schuhText = (l) => schuheVon(l).map((id) => schuhName(id) || 'Kein Schuh').join(' + ');
+// Ausgemustert, aber nie etwas eingetragen: ein Schuh aus der Zeit vor der App, dessen Kilometer niemand kennt
+const unbekannt = (e) => e.schuh.weg && !e.anzahl && !e.distanz;
 const tagMonat = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
 const wochentag = (iso) => ausIso(iso).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 const monatKurz = (iso) => ausIso(iso).toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3) + (iso.slice(5, 7) === '01' ? ' ' + iso.slice(2, 4) : '');
@@ -78,7 +80,7 @@ function ansichtLaeufe(filter) {
     const rest = e?.schuh.grenzeKm && !e.schuh.weg ? e.schuh.grenzeKm - e.distanz / 1000 : null;
     kopf = [zurueck(schuhListe, 'Schuhe'),
       el('div', { class: 'kopf' }, el('h1', null, id ? e?.schuh.name || 'Schuh' : 'Läufe ohne Schuh'), e && el('a', { class: 'knopf klein', href: '#/schuh/' + id }, 'Bearbeiten')),
-      e && el('div', { class: 'kacheln' }, kachel('Gelaufen', einheit(km(e.distanz), 'km')), kachel('Läufe', String(e.anzahl)),
+      e && el('div', { class: 'kacheln' }, kachel('Gelaufen', unbekannt(e) ? 'Unbekannt' : einheit(km(e.distanz), 'km')), kachel('Läufe', unbekannt(e) ? 'Unbekannt' : String(e.anzahl)),
         rest !== null && kachel(rest > 0 ? `Noch bis ${e.schuh.grenzeKm} km` : `Über ${e.schuh.grenzeKm} km`, einheit(km(Math.abs(rest) * 1000, 0), 'km')),
         e.schuh.weg && kachel('Status', 'Ausgemustert'))];
   } else {
@@ -325,16 +327,17 @@ function ansichtStatistik() {
 
 function ansichtSchuhe() {
   const { schuhe, ohne } = st.schuhKm(stand.schuhe, stand.laeufe);
-  const karte = ({ schuh: s, distanz, anzahl, zuletzt }) => {
+  const karte = (e) => {
+    const { schuh: s, distanz, anzahl, zuletzt } = e;
     const anteil = s.grenzeKm ? distanz / 1000 / s.grenzeKm : 0;
     return el('li', { class: 'schuh' + (s.weg ? ' weg' : '') },
       el('div', { class: 'kopf' }, el('h2', null, el('a', { class: 'ganz', href: '#/laeufe/' + s.id }, s.name, el('span', { class: 'pfeil' }, ' ›')))),
-      el('p', { class: 'gross' }, einheit(km(distanz), 'km')),
+      el('p', { class: 'gross' }, unbekannt(e) ? el('small', null, 'Kilometer unbekannt') : einheit(km(distanz), 'km')),
       s.grenzeKm && !s.weg && [
         el('div', { class: 'balken-rahmen' + (anteil >= 1 ? ' voll' : '') }, el('div', { stil: { width: Math.min(100, anteil * 100) + '%', background: anteil < 1 && schuhFarbe(s.id) } })),
         el('p', { class: 'hinweis' }, anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km über ${s.grenzeKm} km`
           : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km bis ${s.grenzeKm} km`)],
-      el('p', { class: 'hinweis' }, laeufeText(anzahl), zuletzt && `, zuletzt ${datumKurz(zuletzt)}`,
+      el('p', { class: 'hinweis' }, unbekannt(e) ? 'Läufe unbekannt' : laeufeText(anzahl), zuletzt && `, zuletzt ${datumKurz(zuletzt)}`,
         s.startKm > 0 && `, davor schon ${s.startKm.toLocaleString('de-DE')} km`, stand.einst.schuh === s.id && ' · Standardschuh'));
   };
   const aktiv = schuhe.filter((e) => !e.schuh.weg), weg = schuhe.filter((e) => e.schuh.weg);
