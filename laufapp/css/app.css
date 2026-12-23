@@ -5,7 +5,7 @@
   --akzent: #0b7a5b; --auf-akzent: #ffffff; --achtung: #fbeccb; --achtung-text: #5a3d00; --voll: #b3261e;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; background: #a9d0ec; }
 body { margin: 0; color: var(--text); font: 16px/1.45 Schibsted, system-ui, Roboto, sans-serif; }
 /* Morgenhimmel mit Sonne und Hügeln, bleibt beim Scrollen stehen */
 body::before { content: ''; position: fixed; inset: 0; z-index: -1; background:
@@ -13,6 +13,9 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; background:
   radial-gradient(circle at 57% calc(100% - 168px), #fff6d8 0 44px, transparent 45px),
   linear-gradient(#a9d0ec, #d9e6ee 45%, #ffe3c4 68%, #ffd3a6 80%); }
 main { max-width: 620px; margin: calc(10px + env(safe-area-inset-top)) auto calc(84px + env(safe-area-inset-bottom)); width: calc(100% - 20px); padding: 18px 16px; border-radius: 18px; background: var(--blatt); }
+/* Solange noch nichts geladen ist: Logo in der Mitte, passend zum Startbild von Android */
+main:empty { position: fixed; inset: 0; width: 160px; height: 160px; margin: auto; padding: 0; background: url(../icons/icon.svg) 50% / contain no-repeat; }
+main:empty ~ #menue { visibility: hidden; }
 h1 { font-size: 1.7rem; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 14px; }
 h2 { font-size: 1.1rem; margin: 28px 0 8px; }
 p { margin: 0 0 12px; }
