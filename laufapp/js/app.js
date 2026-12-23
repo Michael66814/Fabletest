@@ -74,10 +74,11 @@ function ansichtLaeufe(filter) {
     liste = liste.filter((l) => (schuhName(l.schuhId) ? l.schuhId : null) === id);
     const e = st.schuhKm(stand.schuhe, stand.laeufe).schuhe.find((x) => x.schuh.id === id);
     const rest = e?.schuh.grenzeKm && !e.schuh.weg ? e.schuh.grenzeKm - e.distanz / 1000 : null;
-    kopf = [zurueck('#/schuhe', 'Schuhe'),
+    kopf = [zurueck(schuhListe, 'Schuhe'),
       el('div', { class: 'kopf' }, el('h1', null, id ? e?.schuh.name || 'Schuh' : 'Läufe ohne Schuh'), e && el('a', { class: 'knopf klein', href: '#/schuh/' + id }, 'Bearbeiten')),
       e && el('div', { class: 'kacheln' }, kachel('Gelaufen', einheit(km(e.distanz), 'km')), kachel('Läufe', String(e.anzahl)),
-        rest !== null && kachel(rest > 0 ? `Noch bis ${e.schuh.grenzeKm} km` : `Über ${e.schuh.grenzeKm} km`, einheit(km(Math.abs(rest) * 1000, 0), 'km')))];
+        rest !== null && kachel(rest > 0 ? `Noch bis ${e.schuh.grenzeKm} km` : `Über ${e.schuh.grenzeKm} km`, einheit(km(Math.abs(rest) * 1000, 0), 'km')),
+        e.schuh.weg && kachel('Status', 'Ausgemustert'))];
   } else {
     const h = heute();
     const seit = (ab) => km(st.summe(liste.filter((l) => l.datum >= ab)).distanz);
@@ -108,6 +109,7 @@ function ansichtLaeufe(filter) {
   return [kopf, teile];
 }
 
+let schuhListe = '#/schuhe'; // von dort wurde ein Schuh geöffnet: Übersicht oder alle Schuhe
 let herkunft = ['#/laeufe', 'Läufe']; // Liste, aus der ein Lauf geöffnet wurde
 
 async function ansichtLauf(id) {
@@ -311,11 +313,15 @@ function ansichtSchuhe() {
         el('p', { class: 'hinweis' }, anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km über ${s.grenzeKm} km`
           : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km bis ${s.grenzeKm} km`)],
       el('p', { class: 'hinweis' }, laeufeText(anzahl), zuletzt && `, zuletzt ${datumKurz(zuletzt)}`,
-        s.startKm > 0 && `, davor schon ${s.startKm.toLocaleString('de-DE')} km`, stand.einst.schuh === s.id && ' · Standardschuh', s.weg && ' · ausgemustert'));
+        s.startKm > 0 && `, davor schon ${s.startKm.toLocaleString('de-DE')} km`, stand.einst.schuh === s.id && ' · Standardschuh'));
   };
-  return [el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), el('a', { class: 'knopf klein', href: '#/schuh/neu' }, 'Neuer Schuh')),
-    schuhe.length ? el('ul', { class: 'liste' }, schuhe.map(karte))
-      : el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.'),
+  const aktiv = schuhe.filter((e) => !e.schuh.weg), weg = schuhe.filter((e) => e.schuh.weg);
+  const gruppe = (titel, liste, leer) => [el('h2', null, titel, ` (${liste.length})`),
+    liste.length ? el('ul', { class: 'liste schuhkarten' }, liste.map(karte)) : el('p', { class: 'hinweis' }, leer)];
+  return [quer.matches && zurueck('#/laeufe', 'Läufe'),
+    el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), el('a', { class: 'knopf klein', href: '#/schuh/neu' }, 'Neuer Schuh')),
+    !schuhe.length ? el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.')
+      : [gruppe('Aktiv', aktiv, 'Gerade ist kein Schuh aktiv.'), gruppe('Ausgemustert', weg, 'Noch keiner. Zum Ausmustern tippst du auf einen Schuh und dann auf „Bearbeiten“.')],
     ohne.anzahl > 0 && el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/ohne' }, laeufeText(ohne.anzahl)), ` (${km(ohne.distanz)} km) ohne Schuh.`)];
 }
 
@@ -326,30 +332,28 @@ function ansichtSchuhFormular(id) {
     name: el('input', { type: 'text', required: true, maxlength: 60, value: alt?.name || '' }),
     start: el('input', { type: 'number', min: 0, max: 20000, step: 'any', inputmode: 'decimal', value: alt?.startKm ?? 0 }),
     grenze: el('input', { type: 'number', min: 0, max: 20000, inputmode: 'numeric', value: alt ? alt.grenzeKm || '' : 800 }),
-    standard: el('input', { type: 'checkbox', checked: alt ? stand.einst.schuh === alt.id : !stand.schuhe.length }),
-    weg: el('input', { type: 'checkbox', checked: alt?.weg })
+    standard: el('input', { type: 'checkbox', checked: alt ? stand.einst.schuh === alt.id : !stand.schuhe.length })
   };
-  const absenden = sicher(async () => {
+  const ablegen = (weg) => sicher(async () => {
     const name = f.name.value.trim().replace(/\s+/g, ' ');
     if (!name) throw new Error('Der Schuh braucht einen Namen.');
     if (stand.schuhe.some((s) => s.id !== alt?.id && s.name.toLowerCase() === name.toLowerCase())) throw new Error(`„${name}“ gibt es schon.`);
-    const s = { id: alt?.id || db.neueId(), name, startKm: Number(f.start.value) || 0, grenzeKm: Number(f.grenze.value) || null, weg: f.weg.checked };
+    const s = { id: alt?.id || db.neueId(), name, startKm: Number(f.start.value) || 0, grenzeKm: Number(f.grenze.value) || null, weg };
     await speichern((a) => {
       a.setze('schuhe', s);
       if (f.standard.checked && !s.weg) a.setze('einstellungen', { id: 'schuh', wert: s.id });
       else if (stand.einst.schuh === s.id) a.loesche('einstellungen', 'schuh');
     });
-    meldung('Schuh gespeichert.');
+    meldung(weg === !!alt?.weg ? 'Schuh gespeichert.' : weg ? 'Schuh ausgemustert.' : 'Schuh ist wieder aktiv.');
     gehe(alt ? '#/laeufe/' + alt.id : '#/schuhe');
   });
   return [alt ? zurueck('#/laeufe/' + alt.id, alt.name) : zurueck('#/schuhe', 'Schuhe'), el('h1', null, alt ? 'Schuh bearbeiten' : 'Neuer Schuh'),
-    el('form', { onsubmit: absenden }, feld('Name', f.name),
+    el('form', { onsubmit: ablegen(!!alt?.weg) }, feld('Name', f.name),
       feld('Kilometer vor dem ersten Lauf in der App', f.start, 'Nur Kilometer, die nicht als Lauf in der App stehen. Sonst zählen sie doppelt.'),
       feld('Grenze in km', f.grenze, 'Ab hier erinnert dich die App ans Wechseln. Leer lassen für keine Grenze.'),
-      el('label', { class: 'haken' }, f.standard, 'Für neue Läufe vorschlagen'),
-      el('label', { class: 'haken' }, f.weg, 'Ausgemustert'),
+      !alt?.weg && el('label', { class: 'haken' }, f.standard, 'Für neue Läufe vorschlagen'),
       el('button', { class: 'knopf breit' }, 'Speichern'),
-      alt && el('button', { type: 'button', class: 'knopf leise breit', onclick: sicher(async () => {
+      alt && el('div', { class: 'knoepfe' }, el('button', { type: 'button', class: 'knopf leise', onclick: ablegen(!alt.weg) }, alt.weg ? 'Wieder aktiv machen' : 'Schuh ausmustern'), el('button', { type: 'button', class: 'knopf leise', onclick: sicher(async () => {
         const seine = stand.laeufe.filter((l) => l.schuhId === alt.id);
         if (!await frage(`„${alt.name}“ löschen? ${seine.length ? `${laeufeText(seine.length)} bleiben erhalten, stehen dann aber ohne Schuh da.` : ''}`, 'Löschen')) return;
         await speichern((a) => {
@@ -359,7 +363,8 @@ function ansichtSchuhFormular(id) {
         });
         meldung('Schuh gelöscht.');
         gehe('#/schuhe');
-      }) }, 'Schuh löschen'))];
+      }) }, 'Schuh löschen')),
+      alt && !alt.weg && el('p', { class: 'hinweis' }, 'Ein ausgemusterter Schuh behält seine Läufe und Kilometer, steht beim Eintragen aber nicht mehr zur Auswahl.'))];
 }
 
 /* ---------- Daten ---------- */
@@ -500,13 +505,14 @@ function kurzeLaufliste() {
   return teile;
 }
 
+/* Nur aktive Schuhe; die ausgemusterten stehen unter „Alle“. */
 function kurzerSchuh({ schuh: s, distanz, anzahl, zuletzt }) {
   const anteil = s.grenzeKm ? distanz / 1000 / s.grenzeKm : 0;
-  return el('li', { class: 'kurzschuh' + (s.weg ? ' weg' : '') },
+  return el('li', { class: 'kurzschuh' },
     el('a', { class: 'zeile ganz', href: '#/laeufe/' + s.id }, el('b', null, s.name, el('span', { class: 'pfeil' }, ' ›')), el('b', { class: 'km' }, km(distanz) + ' km')),
-    el('div', { class: 'balken-rahmen' }, el('div', { stil: { width: (s.grenzeKm ? Math.max(3, Math.min(100, anteil * 100)) : 100) + '%', background: anteil >= 1 && !s.weg ? 'var(--voll)' : schuhFarbe(s.id) } })),
+    el('div', { class: 'balken-rahmen' }, el('div', { stil: { width: (s.grenzeKm ? Math.max(3, Math.min(100, anteil * 100)) : 100) + '%', background: anteil >= 1 ? 'var(--voll)' : schuhFarbe(s.id) } })),
     el('div', { class: 'zeile unten' }, el('span', null, laeufeText(anzahl), zuletzt && `, zuletzt ${tagMonat(zuletzt)}`),
-      el('span', null, s.weg ? 'ausgemustert' : !s.grenzeKm ? '' : anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km drüber` : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km`)));
+      el('span', null, !s.grenzeKm ? '' : anteil >= 1 ? `⚠ ${km(distanz - s.grenzeKm * 1000, 0)} km drüber` : `noch ${km(s.grenzeKm * 1000 - distanz, 0)} km`)));
 }
 
 function ansichtUebersicht() {
@@ -522,8 +528,8 @@ function ansichtUebersicht() {
         : el('div', { class: 'leer' }, el('p', null, 'Noch keine Läufe. Hol sie aus einer Garmin-Datei oder deiner Tabelle, oder trag einen Lauf von Hand ein.'),
           el('a', { class: 'knopf', href: '#/daten' }, 'Läufe importieren'))),
     el('div', { class: 'blatt b-jahr' }, el('div', { class: 'kopf' }, el('h1', null, 'Dein Jahr'), el('span', { id: 'zeitraum' }, jahrZeitraum())), el('div', { class: 'platz', id: 'platz-jahr' })),
-    rolle(1, { class: 'blatt b-schuhe' }, el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), el('a', { class: 'textknopf', href: '#/schuh/neu' }, 'Neuer Schuh')),
-      schuhe.length ? el('ul', { class: 'liste' }, schuhe.map(kurzerSchuh)) : el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.'),
+    rolle(1, { class: 'blatt b-schuhe' }, el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), schuhe.length > 0 && el('a', { class: 'textknopf', href: '#/schuhe/alle', 'aria-label': 'Alle Schuhe, auch ausgemusterte' }, 'Alle'), el('a', { class: 'textknopf', href: '#/schuh/neu' }, 'Neuer Schuh')),
+      schuhe.length ? el('ul', { class: 'liste' }, schuhe.filter((e) => !e.schuh.weg).map(kurzerSchuh)) : el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.'),
       ohne.anzahl > 0 && el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/ohne' }, laeufeText(ohne.anzahl)), ` (${km(ohne.distanz)} km) ohne Schuh.`),
       el('h2', null, 'Läufe nach Strecke'), streckenKacheln()),
     da && el('div', { class: 'band' }, el('div', { class: 'platz', id: 'platz-monate' }),
@@ -560,6 +566,7 @@ async function zeichne(nachOben = true) {
   const alles = quer.matches && !wert && [ansichtLaeufe, ansichtStatistik, ansichtSchuhe].includes(ansicht);
   const teile = alles ? ansichtUebersicht() : await ansicht(wert && decodeURIComponent(wert));
   if (dieser !== lauf) return; // inzwischen wurde weitergeblättert
+  if (alles || ansicht === ansichtSchuhe) schuhListe = alles ? '#/schuhe' : '#/schuhe/alle';
   if (name === 'strecke') herkunft = [location.hash, 'Läufe nach Strecke'];
   else if (name === 'laeufe' && wert) herkunft = [location.hash, schuhName(wert) || 'Läufe ohne Schuh'];
   else if (ansicht === ansichtLaeufe || alles) herkunft = ['#/laeufe', 'Läufe'];

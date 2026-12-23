@@ -22,7 +22,8 @@ gehören nicht ins Repository.**
 Im Querformat steht alles auf einer Seite: links die Läufe, in der Mitte „Dein Jahr“ mit einem
 Punkt pro Lauf aus den letzten 12 Monaten (nach oben scrollen zeigt ältere), rechts Schuhe und Strecken, unten die Monate als Hügel.
 Wochen und Monate lassen sich zur Seite wischen, bis zum ersten Lauf. Antippen zeigt den genauen Wert,
-ein Punkt öffnet seinen Lauf, ein Schuh die Liste seiner Läufe samt „Bearbeiten“. Im Hochformat wechselt man über das Menü unten.
+ein Punkt öffnet seinen Lauf, ein Schuh die Liste seiner Läufe samt „Bearbeiten“.
+Dort lässt sich ein Schuh auch ausmustern. „Alle“ zeigt aktive und ausgemusterte Schuhe getrennt. Im Hochformat wechselt man über das Menü unten.
 
 ## Läufe importieren
 
