@@ -915,6 +915,11 @@ const formLaeufe = () => {
 };
 const formText = (x) => `${datum(x.datum)}: ${km(x.lauf.distanz)} km in ${pace(tempo(x.lauf))} /km bei Puls ${pulsVon(x.lauf)}`;
 
+const formLauf = (x) => [
+  el('div', { class: 'kopf' }, el('h2', null, datumLang(x.datum)), el('a', { class: 'textknopf', href: laufZiel(x.lauf) }, 'Lauf öffnen')),
+  el('div', { class: 'zahlen' }, zahl('Strecke', einheit(km(x.lauf.distanz), 'km')), zahl('Pace', einheit(pace(tempo(x.lauf)), '/km')), zahl('Puls', einheit(pulsVon(x.lauf), 'bpm')), zahl(`Bei Puls ${st.FORMPULS}`, einheit(pace(x.form), '/km'))),
+  el('p', { class: 'hinweis' }, punkte(x.lauf), ' ', schuhText(x.lauf), notizVon(x.lauf) && `, ${notizVon(x.lauf)}`)];
+
 function formTeile() {
   const l = formLaeufe(), genug = l.length >= 10;
   const neu = genug && st.mitte(l.slice(-5).map((x) => x.form)), alt = genug && st.mitte(l.slice(-10, -5).map((x) => x.form)), diff = Math.round(alt) - Math.round(neu);
@@ -929,7 +934,9 @@ function formTeile() {
         el('p', { class: 'hinweis' }, 'Nicht dabei sind Läufe unter 5 km, mit Puls über 160, langsamer als 7:15 /km und alles, was nach Notiz oder Plan Tempotraining war.')),
       l.length > 0 && [el('h2', null, laeufeText(l.length) + ' gewertet'), el('ul', { class: 'liste formliste' }, [...l].reverse().map((x) => el('li', null, el('a', { class: 'zeile', href: laufZiel(x.lauf) },
         el('span', null, punkte(x.lauf), ' ', datumKurz(x.datum)), el('span', null, `${pace(tempo(x.lauf))} bei ${pulsVon(x.lauf)}`), el('b', null, pace(x.form))))))]),
-    el('div', { class: 'blatt b-woche b-form' }, el('div', { class: 'kopf' }, el('h1', null, 'Lockere Läufe'), el('span', { id: 'formgenau', 'aria-live': 'polite' }, 'Weiter oben ist besser')), el('div', { class: 'platz', id: 'platz-wolke' })),
+    el('div', { class: 'blatt b-woche b-form' }, el('div', { class: 'kopf' }, el('h1', null, 'Lockere Läufe'), el('span', null, 'Weiter oben ist besser')), el('div', { class: 'platz', id: 'platz-wolke' })),
+    // Steht im Querformat in der Bildschirmmitte: Hier darf nichts seitlich scrollen, damit man die Seite wechseln kann.
+    l.length > 1 && el('div', { class: 'blatt b-formlauf', id: 'formlauf', 'aria-live': 'polite' }, formLauf(l.at(-1))),
     genug && quer.matches && el('div', { class: 'band' }, el('div', { class: 'platz huegelplatz', id: 'platz-form' }))];
 }
 
@@ -947,18 +954,21 @@ function fuelleForm() {
   const monate = st.monate(stand.laeufe, heute()).filter((m) => m.ab > l[0].datum).map((m) => [tag(m.ab), monatKurz(m.ab)]);
   platz.replaceChildren(wolke({ titel: `Tempo bei Puls ${st.FORMPULS} über die Zeit`, punkte: p, linie: kurve, achseX: monate, achseY: pace, breite: platz.clientWidth, hoehe: quer.matches ? platz.clientHeight : 300,
     proTag: (platz.clientWidth - 46) / 30.4 / (quer.matches ? 6 : 4),
-    waehle: (i) => { document.getElementById('formgenau').textContent = `${formText(l[i])}, umgerechnet ${pace(l[i].form)}`; } }));
+    waehle: (i) => document.getElementById('formlauf').replaceChildren(...formLauf(l[i]).flat()) }));
 
   const band = document.getElementById('platz-form');
   if (!band) return;
   const nach = new Map();
   for (const x of l) nach.set(x.datum.slice(0, 7), [...(nach.get(x.datum.slice(0, 7)) || []), x.form]);
-  const w = [...nach].map(([m, f]) => ({ ab: m + '-01', anzahl: f.length, form: st.mitte(f) })), langsam = Math.max(...w.map((x) => x.form)) + 25;
+  // Monate ohne gewerteten Lauf bleiben als Lücke stehen.
+  const w = st.monate(stand.laeufe, heute()).filter((m) => m.ab.slice(0, 7) >= l[0].datum.slice(0, 7) && m.ab <= l.at(-1).datum)
+    .map(({ ab }) => { const f = nach.get(ab.slice(0, 7)) || []; return { ab, anzahl: f.length, form: f.length ? st.mitte(f) : null }; });
+  const langsam = Math.max(...w.map((x) => x.form)) + 25;
   const karte = document.querySelector('.formseite .b-tag'), links = karte.offsetLeft + karte.offsetWidth + 4, rechts = 14;
   const genau = el('span', { class: 'genau', 'aria-live': 'polite' }, 'Höher ist schneller');
   band.replaceChildren(el('div', { class: 'dkopf' }, el('h2', null, `Tempo bei Puls ${st.FORMPULS} pro Monat`), genau),
     huegel({ titel: 'Form pro Monat', hoehe: band.clientHeight, links, rechts, schritt: Math.max(46, (band.clientWidth - links - rechts) / Math.min(6, w.length)), zeige: (v) => pace(langsam - v),
-      werte: w.map((x, i) => ({ wert: langsam - x.form, name: monatKurz(x.ab).slice(0, 3) + ((w[i - 1]?.ab || heute()).slice(0, 4) === x.ab.slice(0, 4) ? '' : ' ' + x.ab.slice(2, 4)) })), waehle: (i) => { genau.textContent = `${monatJahr(w[i].ab)}: ${pace(w[i].form)} /km, ${laeufeText(w[i].anzahl)}`; } }));
+      werte: w.map((x) => ({ wert: x.form && langsam - x.form, name: monatKurz(x.ab) })), waehle: (i) => { genau.textContent = `${monatJahr(w[i].ab)}: ` + (w[i].form ? `${pace(w[i].form)} /km, ${laeufeText(w[i].anzahl)}` : 'kein lockerer Lauf mit Puls'); } }));
 }
 
 /* ---------- Seiten zum Wischen ---------- */
