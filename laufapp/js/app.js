@@ -44,6 +44,10 @@ function schuhWahl(gewaehlt, attr = {}) {
 }
 
 const feld = (name, eingabe, hinweis) => el('label', { class: 'feld' }, el('span', null, name), eingabe, hinweis && el('small', null, hinweis));
+const laufzeit = (sek) => {
+  const min = Math.round(sek / 60);
+  return einheit(`${Math.floor(min / 60).toLocaleString('de-DE')}:${String(min % 60).padStart(2, '0')}`, 'h');
+};
 const kachel = (titel, wert) => el('div', { class: 'kachel' }, el('span', null, titel), el('b', null, wert));
 const zurueck = (ziel, text) => el('a', { class: 'zurueck', href: ziel }, '‹ ' + text);
 
@@ -103,6 +107,7 @@ async function ansichtLauf(id) {
     el('p', { class: 'gross' }, einheit(km(l.distanz, 2), 'km')),
     el('div', { class: 'kacheln' }, kachel('Zeit', dauer(l.dauer)), kachel('Pace', einheit(pace(tempo(l)), '/km')),
       l.puls && kachel('Puls', einheit(String(l.puls), l.pulsMax ? `max. ${l.pulsMax}` : 'Schnitt')),
+      l.best?.[5000] && !l.hatSpur && kachel('Davon 5 km', dauer(l.best[5000])),
       l.anstieg !== null && kachel('Anstieg', einheit(String(l.anstieg), 'm')))];
 
   teile.push(feld('Schuh', schuhWahl(l.schuhId, {
@@ -191,83 +196,49 @@ function ansichtFormular(id) {
 
 /* ---------- Statistik ---------- */
 
-const zeitraum = { jahr: null, monat: null }; // gewählte Rekord-Zeiträume
-
-function rekordTabelle(eng) {
-  const l = stand.laeufe;
-  const jahre = [...new Set(l.map((x) => x.datum.slice(0, 4)))];
-  const monate = [...new Set(l.map((x) => x.datum.slice(0, 7)))];
-  if (!jahre.includes(zeitraum.jahr)) zeitraum.jahr = jahre[0]; // Läufe sind absteigend sortiert
-  if (!monate.includes(zeitraum.monat)) zeitraum.monat = monate[0];
-  const monatKurz = (m) => ausIso(m + '-01').toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3) + ' ' + m.slice(2, 4);
-  const huelle = el('div');
-
-  const zeichneTabelle = () => {
-    const spalten = [l, l.filter((x) => x.datum.startsWith(zeitraum.jahr)), l.filter((x) => x.datum.startsWith(zeitraum.monat))];
-    const werte = spalten.map(st.rekorde);
-    const wahl = (name, feldName, liste, text) => el('select', { 'aria-label': name, onchange: (e) => { zeitraum[feldName] = e.target.value; zeichneTabelle(); } },
-      liste.map((x) => el('option', { value: x, selected: x === zeitraum[feldName] }, text(x))));
-    const zelle = (lauf, text) => el('td', null, lauf ? el('a', { href: '#/lauf/' + lauf.id }, el('b', null, text), el('small', null, datumKurz(lauf.datum))) : '–');
-    const laengster = (liste) => liste.reduce((a, b) => (b.distanz > a.distanz ? b : a));
-    huelle.replaceChildren(el('table', { class: 'tabelle rekorde' },
-      el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Strecke'), el('th', { scope: 'col' }, 'Gesamt'),
-        el('th', { scope: 'col' }, wahl('Jahr', 'jahr', jahre, String)), el('th', { scope: 'col' }, wahl('Monat', 'monat', monate, monatKurz)))),
-      el('tbody', null, werte[0].map((s, i) => s.best && el('tr', null, el('th', { scope: 'row' }, eng && s.kurz || s.name),
-        werte.map((w) => zelle(w[i].best?.lauf, w[i].best && (w[i].best.berechnet ? '≈' : '') + dauer(w[i].best.zeit))))),
-      el('tr', null, el('th', { scope: 'row' }, 'Längster'), spalten.map((x) => zelle(laengster(x), km(laengster(x).distanz) + ' km'))))),
-    el('p', { class: 'hinweis umbruch' }, '≈ aus dem Durchschnittstempo eines längeren Laufs berechnet.'));
-  };
-  zeichneTabelle();
-  return huelle;
-}
-
 let sortierung = 'neu';
 
 function ansichtStrecke(wert) {
   const s = st.STRECKEN.find((x) => String(x.meter) === wert) || st.STRECKEN[0];
-  const laeufe = stand.laeufe.filter((l) => st.streckeVon(l) === s.meter).map((l) => ({ l, z: st.zeitUeber(l, s.meter) }));
-  const nachTempo = laeufe.filter((x) => x.z).sort((a, b) => a.z.zeit - b.z.zeit);
-  const liste = sortierung === 'neu' ? laeufe : [...nachTempo, ...laeufe.filter((x) => !x.z)];
+  const laeufe = stand.laeufe.filter((l) => st.streckeVon(l) === s.meter);
+  // Läufe ohne notierte Zeit stehen beim Sortieren nach Tempo am Ende.
+  const liste = sortierung === 'neu' ? laeufe : [...laeufe].sort((a, b) => (tempo(a) || Infinity) - (tempo(b) || Infinity) || 0);
   const naechste = st.STRECKEN[st.STRECKEN.indexOf(s) + 1];
-  const zeit = (z) => (z ? (z.berechnet ? '≈' : '') + dauer(z.zeit) : '–');
   const knopf = (name, text) => el('button', { 'aria-pressed': String(sortierung === name), onclick: () => { sortierung = name; zeichne(false); } }, text);
   return [zurueck('#/statistik', 'Statistik'), el('h1', null, 'Läufe nach Strecke'),
     el('nav', { class: 'auswahl', 'aria-label': 'Strecke' }, st.STRECKEN.map((x) => el('a', { href: '#/strecke/' + x.meter, 'aria-current': x === s && 'true' }, x.name))),
-    el('p', { class: 'hinweis' }, naechste ? `Alle Läufe ab ${km(s.meter, s.meter % 1000 ? 1 : 0)} und unter ${km(naechste.meter, naechste.meter % 1000 ? 1 : 0)} km` : 'Alle Läufe ab 42,195 km'),
+    el('p', { class: 'hinweis' }, !s.meter ? 'Alle Läufe unter 5 km' : naechste ? `Alle Läufe ab ${km(s.meter, s.meter % 1000 ? 1 : 0)} und unter ${km(naechste.meter, naechste.meter % 1000 ? 1 : 0)} km` : 'Alle Läufe ab 42,195 km'),
     !laeufe.length ? el('p', { class: 'leer' }, 'Hier gibt es noch keinen Lauf.') : [
-      el('div', { class: 'kacheln' }, kachel('Läufe', String(laeufe.length)), kachel('Bestzeit', zeit(nachTempo[0]?.z)),
-        kachel('Zusammen', einheit(km(st.summe(laeufe.map((x) => x.l)).distanz), 'km'))),
-      el('div', { class: 'auswahl', role: 'group', 'aria-label': 'Sortierung' }, knopf('neu', 'Neueste zuerst'), knopf('schnell', 'Schnellste zuerst')),
-      el('ul', { class: 'liste' }, liste.map(({ l, z }) => el('li', null, el('a', { class: 'lauf strecke', href: '#/lauf/' + l.id },
+      el('div', { class: 'kacheln' }, kachel('Läufe', String(laeufe.length)),
+        kachel('Zusammen', einheit(km(st.summe(laeufe).distanz), 'km')), kachel('Laufzeit', laufzeit(st.summe(laeufe).dauer))),
+      el('div', { class: 'auswahl', role: 'group', 'aria-label': 'Sortierung' }, knopf('neu', 'Neueste zuerst'), knopf('schnell', 'Schnellstes Tempo')),
+      el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: '#/lauf/' + l.id },
         el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
-        el('span', { class: 'weite' }, zeit(z)),
-        el('span', { class: 'werte' }, km(l.distanz, 2) + ' km', l.dauer && ` in ${dauer(l.dauer)}`, el('span', null, l.dauer ? `${pace(tempo(l))} /km` : 'Gesamtzeit nicht notiert')))))),
-      el('p', { class: 'hinweis' }, `Groß steht die Zeit über ${s.name}. ≈ heißt: aus dem Durchschnittstempo des ganzen Laufs berechnet.`)]];
+        el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
+        el('span', { class: 'werte' }, l.dauer ? `${dauer(l.dauer)}  ·  ${pace(tempo(l))} /km` : 'Zeit nicht notiert', el('span', null, schuhName(l.schuhId) || 'Kein Schuh'))))))]];
 }
 
 function ansichtStatistik(_, masse = {}) {
   const l = stand.laeufe;
-  if (!l.length) return [el('h1', null, 'Statistik'), el('p', { class: 'leer' }, 'Sobald Läufe da sind, stehen hier Kilometer und Bestzeiten.')];
+  if (!l.length) return [el('h1', null, 'Statistik'), el('p', { class: 'leer' }, 'Sobald Läufe da sind, stehen hier Kilometer und Strecken.')];
   const h = heute();
   const gesamt = st.summe(l);
   const w = st.wochen(l, h), m = st.monate(l, h);
   const kurz = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
   const monat = (iso) => ausIso(iso).toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').slice(0, 3);
-  const laengster = l.reduce((a, b) => (b.distanz > a.distanz ? b : a));
   const eng = masse.breite < 340;
   const jede = masse.breite < 230 ? 4 : 3;
   return [el('h1', null, 'Statistik'),
     el('p', { class: 'gross' }, einheit(km(gesamt.distanz, 0), 'km insgesamt')),
     el('div', { class: 'kacheln' }, kachel('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
       kachel('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')),
-      el('a', { class: 'kachel', href: '#/lauf/' + laengster.id }, el('span', null, masse.breite ? 'Längster' : 'Längster Lauf'), el('b', null, einheit(km(laengster.distanz), 'km')))),
+      kachel('Laufzeit', laufzeit(gesamt.dauer))),
     saeulen({ ...masse, titel: 'Kilometer pro Woche', werte: w.map((x) => x.distanz / 1000), beschriftung: (i) => (i % jede === jede - 1 ? kurz(w[i].ab) : ''),
       ablesen: (i) => [km(w[i].distanz) + ' km', `Woche ab ${datum(w[i].ab)}, ${laeufeText(w[i].anzahl)}`],
       tabelle: (i) => ['ab ' + datum(w[i].ab), km(w[i].distanz) + ' km', laeufeText(w[i].anzahl)] }),
     saeulen({ ...masse, titel: 'Kilometer pro Monat', werte: m.map((x) => x.distanz / 1000), beschriftung: (i) => (eng && i % 2 === 0 ? '' : monat(m[i].ab)),
       ablesen: (i) => [km(m[i].distanz) + ' km', `${monatJahr(m[i].ab)}, ${laeufeText(m[i].anzahl)}`],
       tabelle: (i) => [monatJahr(m[i].ab), km(m[i].distanz) + ' km', laeufeText(m[i].anzahl)] }),
-    el('h2', null, 'Bestzeiten'), rekordTabelle(eng),
     el('h2', null, 'Läufe nach Strecke'), el('div', { class: 'kacheln strecken' }, st.STRECKEN.map((s) => {
       const n = l.filter((x) => st.streckeVon(x) === s.meter).length;
       return el('a', { class: 'kachel', href: '#/strecke/' + s.meter, 'aria-label': `${s.name}: ${laeufeText(n)}` }, el('span', null, s.name), el('b', null, String(n), ' ›'));

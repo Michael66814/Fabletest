@@ -39,12 +39,10 @@ Unter „Daten“ nimmt die App:
 Doppelte Läufe erkennt die App an Datum, Distanz und Zeit. Kommt eine Garmin-Datei zu einem
 schon notierten Lauf, ergänzt sie ihn; Schuh und Notiz bleiben.
 
-## Bestzeiten und Strecken
+## Läufe nach Strecke
 
 Ein Lauf zählt zur längsten Strecke, die er schafft: 5 bis unter 10 km als 5 km, 10 bis unter 15 km
-als 10 km und so weiter. Gibt es keine gemessene Teilzeit, berechnet die App die Zeit aus dem
-Durchschnittstempo und kennzeichnet sie mit ≈. Gemessene Teilzeiten aus Garmin-Dateien zählen
-auch dann als Rekord, wenn der ganze Lauf länger war.
+als 10 km und so weiter. Alles unter 5 km steht unter „Kurzläufe“.
 
 ## Automatischer Abgleich
 

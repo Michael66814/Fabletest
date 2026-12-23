@@ -54,17 +54,7 @@ test('schnellste Teilstrecke liegt in der Mitte', () => {
 test('Strecken: ein Lauf zählt zur längsten Strecke, die er schafft', () => {
   const f = (k) => st.streckeVon(lauf(1, '2026-01-01', k, 1));
   assert.deepEqual([4.99, 5, 9.99, 10, 14.99, 15, 21.09, 21.1, 29.9, 30, 42.1, 42.2].map(f),
-    [null, 5000, 5000, 10000, 10000, 15000, 15000, 21097.5, 21097.5, 30000, 30000, 42195]);
-});
-
-test('Rekorde: gemessen vor berechnet, berechnet nur für die eigene Strecke', () => {
-  const r = Object.fromEntries(st.rekorde([
-    lauf(1, '2026-01-01', 10.02, 3000), lauf(2, '2026-01-02', 12, 3480), lauf(3, '2026-01-03', 8, null, { best: { 5000: 1200 } }), lauf(4, '2026-01-04', 6, 1500)
-  ]).map((x) => [x.meter, x.best]));
-  assert.deepEqual([r[10000].lauf.id, r[10000].zeit, r[10000].berechnet], [2, 2900, true]);
-  assert.deepEqual([r[5000].lauf.id, r[5000].zeit, r[5000].berechnet], [3, 1200, false]);
-  assert.equal(r[1000], null);
-  assert.deepEqual(st.zeitUeber(lauf(1, '2026-01-01', 10.02, 3000), 10000), { zeit: 3000, berechnet: false });
+    [0, 5000, 5000, 10000, 10000, 15000, 15000, 21097.5, 21097.5, 30000, 30000, 42195]);
 });
 
 test('Abgleich: zwei gleiche Läufe am selben Tag bleiben zwei, erneuter Import ändert nichts', () => {
