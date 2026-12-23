@@ -53,8 +53,8 @@ test('schnellste Teilstrecke liegt in der Mitte', () => {
 
 test('Strecken: ein Lauf zählt zur längsten Strecke, die er schafft', () => {
   const f = (k) => st.streckeVon(lauf(1, '2026-01-01', k, 1));
-  assert.deepEqual([4.99, 5, 9.99, 10, 14.99, 15, 21.09, 21.1, 29.9, 30, 42.1, 42.2].map(f),
-    [0, 5000, 5000, 10000, 10000, 15000, 15000, 21097.5, 21097.5, 30000, 30000, 42195]);
+  assert.deepEqual([4.99, 5, 9.99, 10, 14.99, 15, 21.09, 21.1, 29.9, 30, 42.1, 42.2, 49.9, 50, 99.9, 100, 120].map(f),
+    [0, 5000, 5000, 10000, 10000, 15000, 15000, 21097.5, 21097.5, 30000, 30000, 42195, 42195, 50000, 50000, 100000, 100000]);
 });
 
 test('Abgleich: zwei gleiche Läufe am selben Tag bleiben zwei, erneuter Import ändert nichts', () => {

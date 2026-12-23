@@ -208,10 +208,11 @@ function ansichtStrecke(wert) {
   // Läufe ohne notierte Zeit stehen beim Sortieren nach Tempo am Ende.
   const liste = sortierung === 'neu' ? laeufe : [...laeufe].sort((a, b) => (tempo(a) || Infinity) - (tempo(b) || Infinity) || 0);
   const naechste = st.STRECKEN[st.STRECKEN.indexOf(s) + 1];
+  const grenze = (x) => km(x.meter, x.meter % 1000 ? 1 : 0);
   const knopf = (name, text) => el('button', { 'aria-pressed': String(sortierung === name), onclick: () => { sortierung = name; zeichne(false); } }, text);
   return [zurueck('#/statistik', 'Statistik'), el('h1', null, 'Läufe nach Strecke'),
     el('nav', { class: 'auswahl', 'aria-label': 'Strecke' }, st.STRECKEN.map((x) => el('a', { href: '#/strecke/' + x.meter, 'aria-current': x === s && 'true' }, x.name))),
-    el('p', { class: 'hinweis' }, !s.meter ? 'Alle Läufe unter 5 km' : naechste ? `Alle Läufe ab ${km(s.meter, s.meter % 1000 ? 1 : 0)} und unter ${km(naechste.meter, naechste.meter % 1000 ? 1 : 0)} km` : 'Alle Läufe ab 42,195 km'),
+    el('p', { class: 'hinweis' }, !s.meter ? 'Alle Läufe unter 5 km' : `Alle Läufe ab ${grenze(s)}${naechste ? ' und unter ' + grenze(naechste) : ''} km`),
     !laeufe.length ? el('p', { class: 'leer' }, 'Hier gibt es noch keinen Lauf.') : [
       el('div', { class: 'kacheln' }, kachel('Läufe', String(laeufe.length)),
         kachel('Zusammen', einheit(km(st.summe(laeufe).distanz), 'km')), laufzeit(st.summe(laeufe).dauer)),

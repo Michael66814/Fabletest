@@ -2,9 +2,10 @@
 import { alsIso, ausIso, tempo } from './format.js';
 
 export const STRECKEN = [
-  { meter: 0, name: 'Kurzläufe' }, // alles unter 5 km
+  { meter: 0, name: '<5 km' },
   { meter: 5000, name: '5 km' }, { meter: 10000, name: '10 km' }, { meter: 15000, name: '15 km' },
-  { meter: 21097.5, name: 'Halbmarathon' }, { meter: 30000, name: '30 km' }, { meter: 42195, name: 'Marathon' }
+  { meter: 21097.5, name: 'Halbmarathon' }, { meter: 30000, name: '30 km' }, { meter: 42195, name: 'Marathon' },
+  { meter: 50000, name: '50 km' }, { meter: 100000, name: '100 km' }
 ];
 
 export const nachZeit = (a, b) => (b.datum + (b.zeit || '')).localeCompare(a.datum + (a.zeit || ''));
