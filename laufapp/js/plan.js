@@ -44,42 +44,94 @@ export function wocheMit(p, tag) {
   return i < 0 ? p.wochen.length - 1 : i;
 }
 
-/* ---------- Getauschte Tage ----------
+/* ---------- Geänderte Tage ----------
    Der Plan selbst bleibt unverändert. `tausch` merkt sich nur, was an einem Tag stattdessen dran ist:
-   { angezeigter Tag: { von: Tag im Plan, titel } }. So überlebt ein Tausch auch eine neue Fassung des Plans. */
+   { angezeigter Tag: [Teil, …] }. Ein Teil ist { von: Tag im Plan, titel } oder eine eigene Einheit { eigen: Kennung,
+   tag: gewählter Tag, titel, km, hart, schritte }. Mehrere Teile sind ein Doppeltraining, keiner ist ein freier Tag.
+   So überleben Änderungen auch eine neue Fassung des Plans. Ältere Stände haben statt der Liste ein einzelnes Teil. */
 
 const nachTag = (p) => new Map(alleTage(p).map((t) => [t.datum, t]));
+export const istFrei = (t) => /^frei\b/i.test(t.titel);
+/* Die Einheiten eines angezeigten Tages */
+export const teileVon = (t) => t.teile || [t];
+/* Woran das Häkchen einer Einheit hängt: Es zieht mit ihr um. */
+export const quelle = (teil) => teil.eigen || teil.statt || teil.datum;
 
-/* Nur Einträge, die noch passen: Der Tag muss es noch geben, und der neue Plan darf den Tausch nicht schon selbst enthalten. */
-export function gueltigerTausch(p, tausch = {}) {
-  const tage = nachTag(p), gut = {}, fertig = new Set();
+const teile = (tage, tausch, d) => (tausch[d] === undefined ? [{ von: d, titel: tage.get(d).titel }] : [].concat(tausch[d]));
+const ohneFrei = (tage, liste) => liste.filter((x) => x.eigen || !istFrei(tage.get(x.von)));
+/* Tage, an denen wieder der Plan gilt, brauchen keinen Eintrag. */
+function aufraeumen(tage, neu) {
+  for (const [d, liste] of Object.entries(neu)) {
+    const l = [].concat(liste);
+    if (l.length === 1 ? l[0].von === d : !l.length && istFrei(tage.get(d))) delete neu[d];
+  }
+  return neu;
+}
+
+/* Passt die Änderungen an eine neue Fassung an: Was sie schon enthält, entfällt, und keine Einheit geht verloren. */
+export function gueltigerTausch(p, tausch = {}, alt) {
+  const tage = nachTag(p), vorher = alt ? nachTag(alt) : new Map(), gut = {}, fertig = new Set();
+  const zeigt = (d) => [].concat(tausch[d]), nachbarn = (d) => Object.keys(tausch).filter((k) => k === d || zeigt(k).some((x) => x.von === d));
   for (const start of Object.keys(tausch)) {
     if (fertig.has(start)) continue;
-    const kreis = [];
-    let d = start;
-    while (tausch[d] && !fertig.has(d)) { fertig.add(d); kreis.push(d); d = tausch[d].von; }
-    if (d !== start || kreis.some((x) => !tage.has(x)) || kreis.every((x) => tage.get(x).titel === tausch[x].titel)) continue;
-    for (const x of kreis) gut[x] = tausch[x];
+    const gruppe = new Set([start]); // Tage, die durch Tauschen oder Zusammenlegen zusammenhängen
+    for (const d of gruppe) for (const k of nachbarn(d)) { gruppe.add(k); for (const x of zeigt(k)) if (x.von) gruppe.add(x.von); }
+    const orte = [...gruppe].filter((d) => tausch[d] !== undefined);
+    for (const d of orte) fertig.add(d);
+    const titel = (d) => zeigt(d).map((x) => x.titel).join(' + ') || 'Frei';
+    if (orte.every((d) => tage.has(d) && tage.get(d).titel === titel(d))) continue;
+    const passt = [...gruppe].every((d) => tage.has(d)), belegt = new Set(orte.flatMap((d) => zeigt(d).map((x) => x.von)));
+    for (const d of orte) {
+      if (!tage.has(d)) continue;
+      const neu = tage.get(d).titel, drin = (x) => neu.includes(x.titel) && vorher.has(d) && !vorher.get(d).titel.includes(x.titel);
+      const eigene = zeigt(d).filter((x) => x.eigen && !drin(x));
+      if (passt) gut[d] = [...(belegt.has(d) || istFrei(tage.get(d)) ? [] : [{ von: d, titel: neu }]), ...zeigt(d).filter((x) => x.von || eigene.includes(x))];
+      else if (eigene.length) gut[d] = [...ohneFrei(tage, [{ von: d, titel: neu }]), ...eigene];
+    }
   }
-  return gut;
+  return aufraeumen(tage, gut);
 }
 
 export function mitTausch(p, tausch = {}) {
   if (!Object.keys(tausch).length) return p;
   const tage = nachTag(p);
-  return { ...p, wochen: p.wochen.map((w) => ({ ...w, tage: w.tage.map((t) => {
-    const statt = tage.get(tausch[t.datum]?.von);
-    return statt ? { ...statt, datum: t.datum, statt: statt.datum } : t;
-  }) })) };
+  const einheit = (d, x) => (x.eigen ? { ...x, datum: d } : tage.has(x.von) && { ...tage.get(x.von), datum: d, ...(x.von !== d && { statt: x.von }) });
+  const zeige = (d) => {
+    const alle = [].concat(tausch[d]).map((x) => einheit(d, x)).filter(Boolean), l = alle.length > 1 ? alle.filter((x) => !istFrei(x)) : alle;
+    if (l.length < 2) return l[0] || alle[0] || { datum: d, titel: 'Frei' };
+    return { datum: d, titel: l.map((x) => x.titel).join(' + '), km: planKm(l), hart: l.some((x) => x.hart), schritte: l.flatMap((x) => x.schritte || []), teile: l };
+  };
+  return { ...p, wochen: p.wochen.map((w) => ({ ...w, tage: w.tage.map((t) => (tausch[t.datum] === undefined ? t : zeige(t.datum))) })) };
 }
 
 /* Tauscht, was an den Tagen a und b angezeigt wird. */
 export function tausche(p, tausch, a, b) {
-  const tage = nachTag(p), neu = { ...tausch }, von = (d) => tausch[d]?.von || d;
-  for (const [ort, her] of [[a, von(b)], [b, von(a)]]) {
-    if (ort === her) delete neu[ort]; else neu[ort] = { von: her, titel: tage.get(her).titel };
-  }
-  return neu;
+  const tage = nachTag(p);
+  return aufraeumen(tage, { ...tausch, [a]: teile(tage, tausch, b), [b]: teile(tage, tausch, a) });
+}
+
+/* Legt die Einheiten des Tages `weg` zu denen am Tag `ziel`; `weg` wird frei. */
+export function legeZusammen(p, tausch, ziel, weg) {
+  const tage = nachTag(p);
+  return aufraeumen(tage, { ...tausch, [ziel]: ohneFrei(tage, [...teile(tage, tausch, ziel), ...teile(tage, tausch, weg)]), [weg]: [] });
+}
+
+export function ohneEigene(p, tausch, id) {
+  return aufraeumen(nachTag(p), Object.fromEntries(Object.entries(tausch).map(([d, l]) => [d, [].concat(l).filter((x) => x.eigen !== id)])));
+}
+
+/* Setzt eine eigene Einheit auf ihren Tag: Ein freier Tag wird ersetzt, sonst entsteht ein Doppeltraining. */
+export function mitEigener(p, tausch, neu) {
+  const tage = nachTag(p), hier = teile(tage, tausch, neu.tag);
+  if (hier.some((x) => x.eigen === neu.eigen)) return { ...tausch, [neu.tag]: hier.map((x) => (x.eigen === neu.eigen ? neu : x)) };
+  const rest = ohneEigene(p, tausch, neu.eigen);
+  return { ...rest, [neu.tag]: [...ohneFrei(tage, teile(tage, rest, neu.tag)), neu] };
+}
+
+/* Alles steht wieder an seinem Tag. Eigene Einheiten bleiben an dem Tag, für den sie erstellt wurden. */
+export function zurueckgelegt(p, tausch, orte) {
+  const neu = Object.fromEntries(Object.entries(tausch).filter(([d]) => !orte.includes(d)));
+  return orte.flatMap((d) => [].concat(tausch[d] ?? [])).filter((x) => x.eigen).reduce((t, x) => mitEigener(p, t, x), neu);
 }
 
 /* Zwei harte Tage hintereinander, die es im ursprünglichen Plan nicht gab: [[Tag, Folgetag], …] */
@@ -102,5 +154,13 @@ export function laeufeMitnehmen(p, orte, laufTage, a, b) {
   for (const [liste, ziel] of [[vonA, b], [vonB, a]]) {
     for (const t of liste) if (alle || (laufA && laufB && orte[t])) { if (t === ziel) delete neu[t]; else neu[t] = ziel; }
   }
+  return neu;
+}
+
+/* Beim Zusammenlegen ziehen die Läufe mit, wenn an dem frei werdenden Tag eine Laufeinheit stand. */
+export function laeufeZusammenlegen(p, orte, laufTage, ziel, weg) {
+  if (!(nachTag(p).get(weg).km > 0)) return orte;
+  const neu = { ...orte };
+  for (const t of laufTage) if ((orte[t] || t) === weg) { if (t === ziel) delete neu[t]; else neu[t] = ziel; }
   return neu;
 }

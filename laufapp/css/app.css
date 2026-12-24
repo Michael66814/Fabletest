@@ -217,6 +217,35 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .planwoche.zieht li { transition: transform .16s; }
 .planwoche li.gezogen { position: relative; z-index: 2; transition: none; }
 .planwoche li.gezogen .plantagzeile { background: #fff; border-radius: 12px; border-color: transparent; box-shadow: 0 6px 20px rgb(21 48 47 / .28); }
+.planwoche li.gepaart .plantagzeile { background: #d5ece4; border-radius: 12px; border-color: transparent; box-shadow: inset 0 0 0 2px var(--akzent); }
+.einheit { display: block; }
+.plantag .teil + .teil { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linie); }
+.planzeile { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; margin-bottom: 6px; }
+.planzeile .hinweis { margin: 0; }
+.planzeile .knopf { flex: none; }
+dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
+.tagwahl { display: block; height: auto; padding-block: 10px; }
+.tagwahl b, .tagwahl small { display: block; }
+.menue { width: min(94vw, 760px); max-width: none; max-height: 94vh; max-height: 94dvh; padding: 18px 22px; overflow-y: auto; }
+.menue .feld { min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
+.menue legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: .92rem; }
+.menue .auswahl { margin: 0; }
+.menue .paar { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; }
+.menue .haken { margin-bottom: 6px; }
+.menue .hinweis { margin: 8px 0 0; }
+.menue .warnung { margin: 8px 0 0; }
+.menue .warnung:empty { display: none; }
+.menue .knoepfe { margin-top: 14px; }
+.tage { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.tage button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; min-height: 74px; padding: 8px 4px; border: 1px solid var(--linie); border-radius: 12px; background: var(--flaeche); color: var(--text); font: inherit; font-size: .9rem; line-height: 1.2; cursor: pointer; }
+.tage small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; margin-top: 3px; font-size: .72rem; overflow-wrap: anywhere; hyphens: auto; text-align: center; color: var(--leise); }
+.tage [aria-pressed=true] { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.tage [aria-pressed=true] small { color: inherit; }
+@media (max-width: 560px) {
+  .menue .paar { grid-template-columns: 1fr; gap: 0; }
+  .tage { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .planzeile { flex-wrap: wrap; }
+}
 .plantag .formliste { padding: 0; }
 .plantag .formliste li { margin: 0; }
 .formliste .zeile { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--linie); text-decoration: none; font-size: .9em; }

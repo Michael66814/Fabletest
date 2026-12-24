@@ -197,6 +197,43 @@ test('ein Lauf zieht beim Tausch mit seiner Laufeinheit um', () => {
   assert.deepEqual(tausch(di, mi, [di]), {});                 // zwei Laufeinheiten: das Datum entscheidet
 });
 
+test('Doppeltraining und eigene Einheiten im Plan', () => {
+  const [mo, di, mi, tu] = [5, 6, 7, 8].map((t) => `2026-01-0${t}`);
+  const roh = (...titel) => ({ ...plan('A', mo, tu), wochen: [{ tage: [mo, di, mi, tu].map((datum, i) => ({ datum, titel: titel[i], ...(/km/.test(titel[i]) && { km: 8 }) })) }] });
+  const p = roh('Kraft', '8 km', 'Frei', 'Ski'), zeigt = (x, t) => pl.alleTage(pl.mitTausch(x, t)).map((d) => d.titel).join(' | ');
+  const eigene = (tag, titel, eigen = 'x1') => ({ eigen, tag, titel });
+  // zusammenlegen: der andere Tag wird frei, der Lauf zieht mit
+  let t = pl.legeZusammen(p, {}, mo, di);
+  assert.equal(zeigt(p, t), 'Kraft + 8 km | Frei | Frei | Ski');
+  assert.equal(pl.planKm(pl.alleTage(pl.mitTausch(p, t))), 8);
+  assert.deepEqual(pl.teileVon(pl.alleTage(pl.mitTausch(p, t))[0]).map(pl.quelle), [mo, di]);
+  assert.deepEqual(pl.laeufeZusammenlegen(p, {}, [di], mo, di), { [di]: mo });
+  assert.deepEqual(pl.laeufeZusammenlegen(p, {}, [mo], di, mo), {});
+  // ein Doppeltraining lässt sich als Ganzes tauschen und wieder auflösen
+  t = pl.tausche(p, t, mo, tu);
+  assert.equal(zeigt(p, t), 'Ski | Frei | Frei | Kraft + 8 km');
+  assert.deepEqual(pl.zurueckgelegt(p, t, [mo, di, mi, tu]), {});
+  // eigene Einheit: ersetzt den freien Tag, sonst Doppeltraining
+  assert.equal(zeigt(p, pl.mitEigener(p, {}, eigene(mi, 'Fußball'))), 'Kraft | 8 km | Fußball | Ski');
+  t = pl.mitEigener(p, {}, eigene(mo, 'Fußball'));
+  assert.equal(zeigt(p, t), 'Kraft + Fußball | 8 km | Frei | Ski');
+  assert.equal(zeigt(p, pl.mitEigener(p, t, eigene(mi, 'Rad'))), 'Kraft | 8 km | Rad | Ski');
+  assert.deepEqual(pl.ohneEigene(p, t, 'x1'), {});
+  assert.equal(zeigt(p, pl.zurueckgelegt(p, pl.tausche(p, t, mo, di), [mo, di, mi, tu])), 'Kraft + Fußball | 8 km | Frei | Ski');
+  // neue Fassung des Plans: nichts geht verloren, nichts steht doppelt da
+  t = pl.mitEigener(p, {}, eigene(mi, 'Fußball'));
+  const neu = roh('Kraft', '8 km', 'Beine', 'Ski'), mit = roh('Kraft', '8 km', 'Fußball', 'Ski'), dazu = roh('Kraft + Fußball', '8 km', 'Frei', 'Ski');
+  assert.equal(zeigt(neu, pl.gueltigerTausch(neu, t, p)), 'Kraft | 8 km | Beine + Fußball | Ski');
+  assert.deepEqual(pl.gueltigerTausch(mit, t, p), {});
+  assert.deepEqual(pl.gueltigerTausch(dazu, pl.mitEigener(p, {}, eigene(mo, 'Fußball')), p), {});
+  t = pl.legeZusammen(p, {}, mo, di);
+  const fertig = roh('Kraft + 8 km', 'Frei', 'Frei', 'Ski'), anders = roh('Kraft B', '8 km', 'Frei', 'Ski');
+  assert.deepEqual(pl.gueltigerTausch(fertig, t, p), {});
+  assert.equal(zeigt(anders, pl.gueltigerTausch(anders, t, p)), 'Kraft B + 8 km | Frei | Frei | Ski');
+  // Stand aus einer älteren Fassung der App
+  assert.equal(zeigt(p, { [mo]: { von: tu, titel: 'Ski' }, [tu]: { von: mo, titel: 'Kraft' } }), 'Ski | 8 km | Frei | Kraft');
+});
+
 test('Form: nur lockere Läufe, umgerechnet auf Puls 150', () => {
   const l = (datum, km, sek, puls, notiz = '') => ({ datum, distanz: km * 1000, dauer: km * sek, puls, notiz });
   const f = st.lockereLaeufe([l('2026-03-03', 10, 360, 150), l('2026-03-01', 10, 360, 140), l('2026-03-04', 10, 300, 155, '3× 8 min @ 4:10'), l('2026-03-05', 4, 360, 140),

@@ -62,7 +62,9 @@ Schlüssel hat. Er steht als `schluessel` in der Plan-Datei, die einmal von Hand
 nie ins Repository.
 
 Tage ohne Lauf lassen sich abhaken. In der Wochenansicht tauscht man zwei Tage, indem man einen lange drückt und auf den
-anderen zieht. Der Tausch wird getrennt vom Plan gespeichert und bleibt deshalb auch bei einer neuen Fassung erhalten.
+anderen zieht. Hält man zwei Tage gleichzeitig gedrückt, werden sie zu einem Doppeltraining, der andere Tag wird frei.
+„Trainingstag erstellen“ legt eine eigene Einheit auf einen Tag der Woche: Ein freier Tag wird ersetzt, sonst entsteht ein
+Doppeltraining. Alle Änderungen werden getrennt vom Plan gespeichert und bleiben deshalb auch bei einer neuen Fassung erhalten.
 
 ## Form (Test)
 

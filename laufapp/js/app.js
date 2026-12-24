@@ -5,7 +5,7 @@ import * as st from './stats.js';
 import { saeulen, huegel, punktejahr, linie, wolke } from './charts.js';
 import { strecke } from './karte.js';
 import { leseDateien, ausTabelle, heute } from './import.js';
-import { lesePlan, alleTage, planKm, zeitraum, aktueller, wocheMit, einordnen, gueltigerTausch, mitTausch, tausche, neueHarteFolgen, laeufeMitnehmen } from './plan.js';
+import { lesePlan, einordnen, alleTage, planKm, zeitraum, aktueller, wocheMit, istFrei, teileVon, quelle, gueltigerTausch, mitTausch, tausche, legeZusammen, mitEigener, ohneEigene, zurueckgelegt, neueHarteFolgen, laeufeMitnehmen, laeufeZusammenlegen } from './plan.js';
 import { oeffne } from './planpost.js';
 
 const inhalt = document.getElementById('inhalt');
@@ -479,6 +479,8 @@ function ansichtDaten() {
     if (stand.laeufe.length + stand.schuhe.length && !await frage(`Die Sicherung enthält ${laeufeText(d.laeufe.length)}. Sie ersetzt alles, was jetzt in der App steht (${laeufeText(stand.laeufe.length)}).`, 'Ersetzen')) return;
     await db.einspielen(d);
     await laden();
+    await alteTauscheNachziehen();
+    await hakenUmstellen();
     meldung('Sicherung eingespielt.');
     gehe('#/laeufe');
   }) });
@@ -651,11 +653,17 @@ const laeufeBei = (tag) => stand.gesamt.filter((l) => (stand.einst.planlaeufe?.[
 const summeKm = (laeufe) => km(st.summe(laeufe).distanz);
 const zweispaltig = (zeilen, klasse) => el('table', { class: klasse }, el('tbody', null, zeilen.map((z) => el('tr', null, Array.isArray(z) ? z.map((t) => el('td', null, t)) : el('td', { colspan: 2 }, z)))));
 
-/* Getauschte Tage bleiben, außer der neue Plan enthält den Tausch schon selbst. */
+/* Geänderte Tage bleiben, außer der neue Plan enthält sie schon selbst. Dann hängen ihre Häkchen wieder am Tag. */
 function planAblegen(a, alt, p) {
-  const { von } = zeitraum(p), tausch = stand.einst.plantausch || {};
+  const { von } = zeitraum(p), tausch = stand.einst.plantausch || {}, vorher = alt.find((x) => zeitraum(x).von === von);
   a.setze('einstellungen', { id: 'plaene', wert: einordnen(alt, p) });
-  if (tausch[von]) a.setze('einstellungen', { id: 'plantausch', wert: { ...tausch, [von]: gueltigerTausch(p, tausch[von]) } });
+  if (!tausch[von]) return;
+  const neu = gueltigerTausch(p, tausch[von], vorher), haken = { ...stand.einst.planhaken };
+  const weg = vorher ? alleTage(mitTausch(vorher, tausch[von])).filter((t) => tausch[von][t.datum] && !neu[t.datum]) : [];
+  for (const t of weg) for (const x of teileVon(t)) delete haken[quelle(x)];
+  for (const t of weg) { const alle = teileVon(t).filter(abhakbar); if (alle.length && alle.every(erledigt)) haken[t.datum] = true; }
+  a.setze('einstellungen', { id: 'plantausch', wert: { ...tausch, [von]: neu } });
+  a.setze('einstellungen', { id: 'planhaken', wert: haken });
 }
 
 async function planLaden(datei) {
@@ -707,43 +715,140 @@ function planZeigen(neu) {
 
 const plaeneMitTausch = () => (stand.einst.plaene || []).map((p) => mitTausch(p, stand.einst.plantausch?.[zeitraum(p).von]));
 
-/* Tage ohne Lauf lassen sich abhaken, Läufe hakt die App selbst ab. */
-const abhakbar = (t) => !t.km && !/^frei\b/i.test(t.titel) && t.datum <= heute();
-const erledigt = (t) => abhakbar(t) && !!stand.einst.planerledigt?.[t.datum];
+/* Einheiten ohne Lauf lassen sich abhaken, Läufe hakt die App selbst ab. */
+const abhakbar = (teil) => !teil.km && !istFrei(teil) && teil.datum <= heute();
+const erledigt = (teil) => abhakbar(teil) && !!stand.einst.planhaken?.[quelle(teil)];
 const ohneTage = (haken = {}, von, bis) => Object.fromEntries(Object.entries(haken).filter(([d]) => d < von || d > bis));
-
-async function abhaken(t) {
-  const { [t.datum]: war, ...rest } = stand.einst.planerledigt || {};
-  await speichern((a) => a.setze('einstellungen', { id: 'planerledigt', wert: war ? rest : { ...rest, [t.datum]: true } }));
-  planZeigen({});
+function erledigtText(t) {
+  const alle = teileVon(t).filter(abhakbar), fertig = alle.filter(erledigt).length;
+  return fertig > 0 && (fertig === alle.length ? '✓ erledigt' : `✓ ${fertig} von ${alle.length}`);
 }
 
-/* Speichert die Änderung an den getauschten Tagen. herkunftTag: woher das Häkchen eines Tages kommt */
-async function tauschSpeichern(p, neu, herkunftTag, planlaeufe) {
-  const haken = { ...stand.einst.planerledigt };
-  for (const [ort, her] of Object.entries(herkunftTag)) { if (stand.einst.planerledigt?.[her]) haken[ort] = true; else delete haken[ort]; }
-  await speichern((a) => {
-    a.setze('einstellungen', { id: 'plantausch', wert: { ...stand.einst.plantausch, [zeitraum(p).von]: neu } });
-    a.setze('einstellungen', { id: 'planerledigt', wert: haken });
-    a.setze('einstellungen', { id: 'planlaeufe', wert: planlaeufe });
-  });
+async function abhaken(teil) {
+  const { [quelle(teil)]: war, ...rest } = stand.einst.planhaken || {};
+  await speichern((a) => a.setze('einstellungen', { id: 'planhaken', wert: war ? rest : { ...rest, [quelle(teil)]: true } }));
+  planZeigen({});
 }
 
 const planRoh = (p) => stand.einst.plaene.find((x) => x.name === p.name);
 const tauschVon = (p) => stand.einst.plantausch?.[zeitraum(p).von] || {};
+const laufTage = () => stand.gesamt.map((l) => l.datum);
+
+/* Speichert die geänderten Tage. Ein Lauf bleibt nur bei einem anderen Tag stehen, solange dort eine Laufeinheit ist. */
+async function tauschSpeichern(p, neu, planlaeufe = stand.einst.planlaeufe || {}) {
+  const ohneLauf = new Set(alleTage(mitTausch(planRoh(p), neu)).filter((t) => !t.km).map((t) => t.datum));
+  await speichern((a) => {
+    a.setze('einstellungen', { id: 'plantausch', wert: { ...stand.einst.plantausch, [zeitraum(p).von]: neu } });
+    a.setze('einstellungen', { id: 'planlaeufe', wert: Object.fromEntries(Object.entries(planlaeufe).filter(([, ort]) => !ohneLauf.has(ort))) });
+  });
+}
 
 async function tageTauschen(p, a, b) {
-  await tauschSpeichern(p, tausche(planRoh(p), tauschVon(p), a, b), { [a]: b, [b]: a }, laeufeMitnehmen(p, stand.einst.planlaeufe || {}, stand.gesamt.map((l) => l.datum), a, b));
+  await tauschSpeichern(p, tausche(planRoh(p), tauschVon(p), a, b), laeufeMitnehmen(p, stand.einst.planlaeufe || {}, laufTage(), a, b));
   planZeigen({});
   meldung(`${kurzTag(a)} und ${kurzTag(b)} getauscht.`);
 }
 
+/* Fragt, an welchem der beiden Tage das Doppeltraining stehen soll. */
+function tageZusammenlegen(p, a, b) {
+  const frei = [a, b].find(istFrei);
+  if (frei) return meldung(`${kurzTag(frei.datum)} ist frei. Zum Verschieben einen Tag gedrückt halten und auf den anderen ziehen.`);
+  const legen = (ziel, weg) => sicher(async () => {
+    d.close();
+    await tauschSpeichern(p, legeZusammen(planRoh(p), tauschVon(p), ziel.datum, weg.datum), laeufeZusammenlegen(p, stand.einst.planlaeufe || {}, laufTage(), ziel.datum, weg.datum));
+    planZeigen({ tag: ziel.datum });
+    meldung(`Doppeltraining am ${kurzTag(ziel.datum)}, ${kurzTag(weg.datum)} ist jetzt frei.`);
+  });
+  const wahl = (ziel, weg) => el('button', { type: 'button', class: 'knopf leise tagwahl', onclick: legen(ziel, weg) }, el('b', null, `Am ${kurzTag(ziel.datum)}`), el('small', null, `${kurzTag(weg.datum)} wird frei`));
+  const d = el('dialog', { onclose: () => d.remove(), 'aria-label': 'Doppeltraining' }, el('h2', null, 'An welchem Tag ist das Doppeltraining?'), el('p', null, `${a.titel} und ${b.titel}`),
+    el('div', { class: 'knoepfe' }, wahl(a, b), wahl(b, a)), el('div', { class: 'knoepfe' }, el('button', { type: 'button', class: 'knopf leise', onclick: () => d.close() }, 'Abbrechen')));
+  document.body.append(d);
+  d.showModal();
+}
+
 async function tauschZuruecknehmen(p, tage) {
-  const alt = tauschVon(p), hier = tage.filter((t) => alt[t.datum]);
-  await tauschSpeichern(p, Object.fromEntries(Object.entries(alt).filter(([d]) => !hier.some((t) => t.datum === d))), Object.fromEntries(hier.map((t) => [alt[t.datum].von, t.datum])),
-    ohneTage(stand.einst.planlaeufe, tage[0].datum, tage.at(-1).datum));
+  await tauschSpeichern(p, zurueckgelegt(planRoh(p), tauschVon(p), tage.map((t) => t.datum)), ohneTage(stand.einst.planlaeufe, tage[0].datum, tage.at(-1).datum));
   planZeigen({});
-  meldung('Die Woche ist wieder wie im Plan.');
+  meldung('In dieser Woche steht wieder alles an seinem Tag.');
+}
+
+/* ---------- Eigene Trainingstage ---------- */
+
+const ARTEN = {
+  lauf: { name: 'Lauf', sorten: ['Locker', 'Langer Lauf', 'Tempolauf', 'Intervalle', 'Fahrtspiel', 'Sprints'], hart: /Lang|Tempo|Inter|Fahrt|Sprint/, beispiel: 'z. B. 6 × 800 m, Pause 2 min',
+    titel: (s, f) => (!s[0] || s[0] === 'Locker' ? `${ganzeKm(f.km)} km ${s[0] ? 'locker' : 'Lauf'}` : `${s[0]} ${ganzeKm(f.km)} km`) },
+  kraft: { name: 'Kraft', sorten: ['Oberkörper', 'Beine', 'Ganzkörper', 'Core', 'Sprungkraft'], mehrere: true, hart: /Beine|Ganz|Sprung/, beispiel: 'z. B. Kniebeugen 3 × 8', titel: (s) => (s.length ? `Kraft ${s.join(' + ')}` : 'Krafttraining') },
+  fussball: { name: 'Fußball', sorten: ['Training', 'Spiel', 'Halle'], hart: /Spiel/, beispiel: 'z. B. Gegner oder Uhrzeit', titel: (s) => ({ Spiel: 'Fußballspiel', Halle: 'Hallenfußball' }[s[0]] || 'Fußballtraining') },
+  ski: { name: 'Skifahren', sorten: ['Alpin', 'Langlauf', 'Skitour'], beispiel: 'z. B. Skigebiet', titel: (s) => ({ Langlauf: 'Skilanglauf', Skitour: 'Skitour' }[s[0]] || 'Skifahren (alpin)') },
+  rad: { name: 'Radfahren', sorten: ['Locker', 'Intervalle', 'Lange Tour'], hart: /Inter/, beispiel: 'z. B. 40 km am See', titel: (s) => (s[0] ? `Radfahren (${s[0] === 'Lange Tour' ? 'lange Tour' : s[0]})`.replace('(Locker', '(locker') : 'Radfahren') },
+  schwimmen: { name: 'Schwimmen', sorten: ['Locker', 'Technik', 'Intervalle'], hart: /Inter/, beispiel: 'z. B. 10 × 100 m', titel: (s) => (s[0] ? `Schwimmen (${s[0].replace('Locker', 'locker')})` : 'Schwimmen') },
+  anderes: { name: 'Anderes', sorten: [], beispiel: 'z. B. was du genau machst', titel: (s, f) => f.name.trim() }
+};
+
+/* Menü zum Erstellen und Bearbeiten; alt: eine eigene Einheit */
+function trainingMenue(p, tage, alt) {
+  const start = tage.find((t) => t.datum === (planWahl.tag || heute())) || tage.find((t) => t.datum > heute()) || tage[0];
+  const f = alt ? { ...alt.angaben, tag: alt.datum } : { art: 'lauf', sorten: ['Locker'], km: '', dauer: '', genau: '', name: '', hart: false, tag: start.datum };
+  const chips = (name, liste, an, waehle) => el('fieldset', { class: 'feld' }, el('legend', null, name), el('div', { class: 'auswahl' }, liste.map(([id, was]) =>
+    el('button', { type: 'button', 'aria-pressed': String(an(id)), onclick: () => { waehle(id); malen(); } }, was))));
+  const eingabe = (name, attr) => el(name === 'genau' ? 'textarea' : 'input', { name, ...attr, ...(name === 'genau' ? { wert: f[name] } : { value: f[name] }), oninput: (e) => { f[name] = e.target.value; } });
+  const fehler = el('p', { class: 'warnung', role: 'alert' }); // im Menü selbst, die Meldung unten läge dahinter
+  const fehlt = (text, wo) => { fehler.textContent = text; form.querySelector(`[name=${wo}]`).focus(); };
+  const hartNachArt = () => { f.hart = !!ARTEN[f.art].hart && f.sorten.some((s) => ARTEN[f.art].hart.test(s)); };
+  const form = el('form', { onsubmit: sicher(async () => {
+    const art = ARTEN[f.art], km = f.art === 'lauf' ? Number(String(f.km).replace(',', '.')) : 0;
+    if (f.art === 'lauf' && !(km > 0 && km <= 300)) return fehlt('Trag ein, wie viele Kilometer der Lauf haben soll.', 'km');
+    if (f.art === 'anderes' && !f.name.trim()) return fehlt('Gib dem Training einen Namen.', 'name');
+    const { tag, ...angaben } = f, schritte = [f.art !== 'lauf' && f.dauer && `${f.dauer} min`, ...f.genau.split('\n').map((z) => z.trim())].filter(Boolean);
+    const neu = { eigen: alt?.eigen || 'eigen-' + db.neueId(), tag, titel: art.titel(f.sorten, { ...f, km }), ...(km && { km }), ...(f.hart && { hart: true }), ...(schritte.length && { schritte }), angaben };
+    await tauschSpeichern(p, mitEigener(planRoh(p), tauschVon(p), neu));
+    d.close();
+    planZeigen({ tag });
+    meldung(alt ? 'Training gespeichert.' : `Training am ${kurzTag(tag)} erstellt.`);
+  }) });
+  const malen = () => {
+    const art = ARTEN[f.art], ziel = tage.find((t) => t.datum === f.tag), andere = teileVon(ziel).filter((x) => !istFrei(x) && (!alt || x.eigen !== alt.eigen));
+    const oben = d.scrollTop;
+    fehler.textContent = '';
+    form.replaceChildren(...[
+      el('h2', null, alt ? 'Training bearbeiten' : 'Trainingstag erstellen'),
+      chips('Was machst du?', Object.entries(ARTEN).map(([id, x]) => [id, x.name]), (id) => id === f.art, (id) => { if (id !== f.art) { f.art = id; f.sorten = ARTEN[id].mehrere ? [] : ARTEN[id].sorten.slice(0, 1); hartNachArt(); } }),
+      art.sorten.length > 0 && chips(art.mehrere ? 'Welche Art? Du kannst mehrere wählen.' : 'Welche Art?', art.sorten.map((s) => [s, s]), (s) => f.sorten.includes(s), (s) => {
+        f.sorten = !art.mehrere ? [s] : f.sorten.includes(s) ? f.sorten.filter((x) => x !== s) : art.sorten.filter((x) => x === s || f.sorten.includes(x));
+        hartNachArt();
+      }),
+      f.art === 'anderes' && feld('Name', eingabe('name', { type: 'text', maxlength: 60, placeholder: 'z. B. Wandern' })),
+      el('div', { class: 'paar' }, f.art === 'lauf' ? feld('Länge in km', eingabe('km', { type: 'text', inputmode: 'decimal', maxlength: 6 })) : feld('Dauer in Minuten (freiwillig)', eingabe('dauer', { type: 'number', min: 1, max: 1440, inputmode: 'numeric' })),
+        feld('Genaueres (freiwillig)', eingabe('genau', { rows: 2, maxlength: 600, placeholder: art.beispiel }))),
+      el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: f.hart, onchange: (e) => { f.hart = e.target.checked; } }), 'Als harte Einheit markieren'),
+      el('fieldset', { class: 'feld' }, el('legend', null, 'An welchem Tag?'), el('div', { class: 'tage' }, tage.map((t) => el('button', { type: 'button', 'aria-pressed': String(t.datum === f.tag), onclick: () => { f.tag = t.datum; malen(); } },
+        el('b', null, wochentag(t.datum)), el('span', null, `${Number(t.datum.slice(8))}.${Number(t.datum.slice(5, 7))}.`), el('small', null, istFrei(t) ? 'frei' : t.titel)))),
+      el('p', { class: 'hinweis', 'aria-live': 'polite' }, andere.length ? `Wird ein Doppeltraining mit: ${andere.map((x) => x.titel).join(' und ')}` : alt && ziel.datum === alt.datum ? 'Bleibt an diesem Tag.' : 'Ersetzt den freien Tag.')),
+      fehler, el('div', { class: 'knoepfe' }, el('button', { type: 'button', class: 'knopf leise', onclick: () => d.close() }, 'Abbrechen'),
+        alt && el('button', { type: 'button', class: 'knopf leise', onclick: sicher(async () => {
+          await tauschSpeichern(p, ohneEigene(planRoh(p), tauschVon(p), alt.eigen));
+          d.close();
+          planZeigen({});
+          meldung('Training gelöscht.');
+        }) }, 'Löschen'),
+        el('button', { class: 'knopf' }, alt ? 'Speichern' : 'Erstellen'))].filter(Boolean));
+    d.scrollTop = oben;
+  };
+  const d = el('dialog', { class: 'menue', onclose: () => d.remove(), 'aria-label': 'Trainingstag' }, form);
+  malen();
+  document.body.append(d);
+  d.showModal();
+}
+
+/* Einmalig: Früher hing ein Häkchen am angezeigten Tag, jetzt an der Einheit. */
+async function hakenUmstellen() {
+  const alt = stand.einst.planerledigt;
+  if (!alt) return;
+  const woher = Object.assign({}, ...Object.values(stand.einst.plantausch || {}));
+  await speichern((a) => {
+    a.setze('einstellungen', { id: 'planhaken', wert: { ...stand.einst.planhaken, ...Object.fromEntries(Object.keys(alt).map((d) => [woher[d]?.von || d, true])) } });
+    a.loesche('einstellungen', 'planerledigt');
+  });
 }
 
 /* Einmalig: Vor dieser Fassung blieb ein Lauf beim Tausch an seinem Datum hängen. */
@@ -752,16 +857,23 @@ async function alteTauscheNachziehen() {
   const orte = {}, gelaufen = new Set(stand.gesamt.map((l) => l.datum));
   for (const roh of stand.einst.plaene || []) {
     const tausch = tauschVon(roh), im = new Map(alleTage(mitTausch(roh, tausch)).map((t) => [t.datum, t]));
-    for (const [ort, { von }] of Object.entries(tausch)) if (gelaufen.has(von) && im.get(ort)?.km > 0 && !im.get(von)?.km) orte[von] = ort;
+    for (const [ort, teile] of Object.entries(tausch)) for (const { von } of [].concat(teile)) if (gelaufen.has(von) && im.get(ort)?.km > 0 && !im.get(von)?.km) orte[von] = ort;
   }
   await speichern((a) => a.setze('einstellungen', { id: 'planlaeufe', wert: orte }));
 }
 
-/* Lange drücken hebt einen Tag an, dann lässt er sich auf einen anderen ziehen. */
-function verschiebbar(liste, tauschen) {
+/* Lange drücken hebt einen Tag an, dann lässt er sich auf einen anderen ziehen.
+   Zwei Tage gleichzeitig gedrückt halten legt sie zusammen. */
+function verschiebbar(liste, tauschen, zusammenlegen) {
   const zeilen = () => [...liste.children];
   const tagfeld = (i) => zeilen()[i].querySelector('.wann');
-  let zug = null, sperre = false;
+  let zug = null, paar = null, sperre = false;
+  const loesen = () => {
+    if (!paar) return;
+    clearTimeout(paar.uhr);
+    for (const z of zeilen()) z.classList.remove('gepaart');
+    paar = null;
+  };
   const ende = () => {
     if (!zug) return;
     clearTimeout(zug.uhr);
@@ -781,11 +893,26 @@ function verschiebbar(liste, tauschen) {
   liste.addEventListener('pointerdown', (e) => {
     const von = zeilen().findIndex((z) => z.contains(e.target));
     sperre = false;
+    loesen();
+    if (!e.isPrimary && zug && von >= 0 && von !== zug.von && zug.nach === zug.von) {
+      const erster = zug.von;
+      paar = { finger: { [zug.id]: [zug.x, zug.y], [e.pointerId]: [e.clientX, e.clientY] }, uhr: setTimeout(() => {
+        loesen();
+        navigator.vibrate?.(30);
+        zusammenlegen(Math.min(erster, von), Math.max(erster, von));
+      }, 450) };
+      ende();
+      sperre = true;
+      for (const i of [erster, von]) zeilen()[i].classList.add('gepaart');
+      return;
+    }
     ende();
     if (von < 0 || !e.isPrimary || e.button) return;
     zug = { von, nach: von, x: e.clientX, y: e.clientY, id: e.pointerId, uhr: setTimeout(heben, 450) };
   });
   liste.addEventListener('pointermove', (e) => {
+    const f = paar?.finger[e.pointerId];
+    if (f && Math.hypot(e.clientX - f[0], e.clientY - f[1]) > 18) loesen();
     if (!zug || e.pointerId !== zug.id) return;
     const dy = e.clientY - zug.y;
     if (!zug.an) { if (Math.hypot(e.clientX - zug.x, dy) > 10) ende(); return; }
@@ -798,14 +925,15 @@ function verschiebbar(liste, tauschen) {
     zeilen().forEach((z, i) => { z.style.transform = i === zug.von ? `translateY(${oben - ich.oben}px)` : i === zug.nach ? `translateY(${ich.oben - o[i].oben}px)` : ''; });
   });
   liste.addEventListener('pointerup', sicher(async () => {
+    loesen();
     if (!zug?.an) return ende();
     const { von, nach } = zug;
     sperre = true;
     ende();
     if (von !== nach) await tauschen(von, nach);
   }));
-  liste.addEventListener('pointercancel', ende);
-  liste.addEventListener('touchmove', (e) => { if (zug?.an) e.preventDefault(); }, { passive: false }); // sonst blättert die Seite
+  liste.addEventListener('pointercancel', () => { loesen(); ende(); });
+  liste.addEventListener('touchmove', (e) => { if (zug?.an || paar) e.preventDefault(); }, { passive: false }); // sonst blättert die Seite
   liste.addEventListener('contextmenu', (e) => e.preventDefault());
   liste.addEventListener('click', (e) => { if (sperre) { sperre = false; e.stopPropagation(); e.preventDefault(); } }, true);
   return liste;
@@ -818,17 +946,21 @@ function planLage() {
   return { plaene, h, jetzt, p, w };
 }
 
-function tagInhalt(p, t) {
-  const gelaufen = laeufeBei(t.datum), k = p.kraft?.[t.kraft];
-  return [
-    el('h2', { class: 'plantitel' }, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
-    t.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(t.km), 'km')),
-    gelaufen.map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen${l.datum === t.datum ? '' : ` am ${kurzTag(l.datum)}`}`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
-    abhakbar(t) && el('button', { class: 'knopf abhaken' + (erledigt(t) ? '' : ' leise'), 'aria-pressed': String(erledigt(t)), onclick: sicher(() => abhaken(t)) }, erledigt(t) ? '✓ Erledigt' : 'Erledigt'),
-    t.statt && el('p', { class: 'hinweis' }, `Getauscht, im Plan steht das am ${kurzTag(t.statt)}`),
-    t.schritte?.length > 0 && el('ul', null, t.schritte.map((s) => el('li', null, s))),
-    k && [el('h2', null, k.name), zweispaltig(k.uebungen, 'uebungen')],
-    t.hinweis && el('p', { class: 'hinweis' }, t.hinweis)];
+function tagInhalt(p, t, aenderbar) {
+  const alle = teileVon(t), mitLauf = Math.max(0, alle.findIndex((x) => x.km > 0)); // dort stehen die gelaufenen Läufe
+  return alle.map((x, i) => {
+    const k = p.kraft?.[x.kraft], inhalt = [
+      el('h2', { class: 'plantitel' }, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
+      x.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(x.km), 'km')),
+      i === mitLauf && laeufeBei(t.datum).map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen${l.datum === t.datum ? '' : ` am ${kurzTag(l.datum)}`}`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
+      abhakbar(x) && el('button', { class: 'knopf abhaken' + (erledigt(x) ? '' : ' leise'), 'aria-pressed': String(erledigt(x)), onclick: sicher(() => abhaken(x)) }, erledigt(x) ? '✓ Erledigt' : 'Erledigt'),
+      x.statt && el('p', { class: 'hinweis' }, `Verschoben, im Plan steht das am ${kurzTag(x.statt)}`),
+      x.schritte?.length > 0 && el('ul', null, x.schritte.map((s) => el('li', null, s))),
+      k && [el('h2', null, k.name), zweispaltig(k.uebungen, 'uebungen')],
+      x.hinweis && el('p', { class: 'hinweis' }, x.hinweis),
+      x.eigen && el('p', { class: 'hinweis' }, 'Selbst erstellt. ', aenderbar && el('button', { class: 'textlink', onclick: () => trainingMenue(p, p.wochen.find((w) => w.tage.includes(t)).tage, x) }, 'Bearbeiten'))];
+    return alle.length > 1 ? el('section', { class: 'teil' }, inhalt) : inhalt;
+  });
 }
 
 function planTagKarte({ p, h, jetzt }) {
@@ -840,7 +972,7 @@ function planTagKarte({ p, h, jetzt }) {
       tag && el('span', null, heutig ? kurzTag(tag) : `${tag.slice(8)}.${tag.slice(5, 7)}.`),
       !heutig && p === jetzt && el('button', { class: 'knopf leise klein', onclick: () => planZeigen({ tag: null, woche: null }) }, 'Heute')),
     !tag && [el('h2', { class: 'plantitel' }, p.name), el('p', null, `${datum(von)} bis ${datum(bis)}`)],
-    t ? tagInhalt(p, t) : tag && el('p', { class: 'leer' }, h < von ? `Der Plan beginnt am ${datum(von)}.` : 'Heute steht nichts im Plan.'),
+    t ? tagInhalt(p, t, p === jetzt) : tag && el('p', { class: 'leer' }, h < von ? `Der Plan beginnt am ${datum(von)}.` : 'Heute steht nichts im Plan.'),
     morgen && el('p', { class: 'morgen' }, el('b', null, (ausIso(morgen.datum) - ausIso(h)) / 864e5 < 1.5 ? 'Morgen: ' : 'Danach: '), `${kurzTag(morgen.datum)} ${morgen.titel}`, morgen.km > 0 && `, ${ganzeKm(morgen.km)} km`),
     (p.infos || []).map((i) => el('details', null, el('summary', null, i.titel), zweispaltig(i.zeilen, 'uebungen infos'))),
     el('details', null, el('summary', null, 'Plan entfernen'), el('p', { class: 'hinweis' }, `„${p.name}“ verschwindet aus der App. Deine Läufe bleiben.`),
@@ -850,7 +982,7 @@ function planTagKarte({ p, h, jetzt }) {
           const { [von]: weg, ...tausch } = stand.einst.plantausch || {};
           a.setze('einstellungen', { id: 'plaene', wert: stand.einst.plaene.filter((x) => x.name !== p.name) });
           a.setze('einstellungen', { id: 'plantausch', wert: tausch });
-          a.setze('einstellungen', { id: 'planerledigt', wert: ohneTage(stand.einst.planerledigt, von, bis) });
+          a.setze('einstellungen', { id: 'planhaken', wert: ohneTage(stand.einst.planhaken, von, bis) });
           a.setze('einstellungen', { id: 'planlaeufe', wert: ohneTage(stand.einst.planlaeufe, von, bis) });
         });
         meldung('Plan entfernt.');
@@ -861,20 +993,22 @@ function planTagKarte({ p, h, jetzt }) {
 function planWochenKarte({ p, w, h, jetzt }) {
   const woche = p.wochen[w], tage = woche.tage, von = tage[0].datum, bis = tage.at(-1).datum;
   const knopf = (zu, zeichen, name) => el('button', { 'aria-label': name, disabled: zu < 0 || zu >= p.wochen.length, onclick: () => planZeigen({ woche: zu }) }, zeichen);
-  const ist = gelaufenIn(von, bis), getauscht = tage.some((t) => t.statt), hart = getauscht ? neueHarteFolgen(planRoh(p), p).filter((f) => f.some((d) => d >= von && d <= bis)) : [];
-  const zeilen = (l) => (p === jetzt ? verschiebbar(l, (a, b) => tageTauschen(p, tage[a].datum, tage[b].datum)) : l);
+  const ist = gelaufenIn(von, bis), verschoben = tage.some((t) => teileVon(t).some((x) => x.statt || (x.eigen && x.tag !== t.datum)));
+  const hart = neueHarteFolgen(planRoh(p), p).filter((f) => f.some((d) => d >= von && d <= bis));
+  const zeilen = (l) => (p === jetzt ? verschiebbar(l, (a, b) => tageTauschen(p, tage[a].datum, tage[b].datum), (a, b) => tageZusammenlegen(p, tage[a], tage[b])) : l);
   return [
     el('div', { class: 'kopf' }, el('div', { class: 'blaettern' }, knopf(w - 1, '‹', 'Vorige Woche'), el('h1', null, `Woche ${w + 1}`), knopf(w + 1, '›', 'Nächste Woche')),
       el('span', null, [spanne(von, bis), woche.name].filter(Boolean).join(' · ')), planReiter()),
-    el('p', { class: 'hinweis' }, (von <= h ? `${summeKm(ist)} von ${ganzeKm(planKm(tage))} km gelaufen` : `${ganzeKm(planKm(tage))} km geplant`) + (woche.hinweis && !hart.length ? `. ${woche.hinweis}` : ''),
+    el('div', { class: 'planzeile' }, el('p', { class: 'hinweis' }, (von <= h ? `${summeKm(ist)} von ${ganzeKm(planKm(tage))} km gelaufen` : `${ganzeKm(planKm(tage))} km geplant`) + (woche.hinweis && !hart.length ? `. ${woche.hinweis}` : ''),
       hart.length > 0 && el('b', { class: 'warnung' }, `. Zwei harte Tage hintereinander: ${hart.map((f) => f.map(wochentag).join(' und ')).join(', ')}`),
-      getauscht && [' ', el('button', { class: 'textlink', onclick: sicher(() => tauschZuruecknehmen(p, tage)) }, 'Tausch zurücknehmen')]),
+      verschoben && [' ', el('button', { class: 'textlink', onclick: sicher(() => tauschZuruecknehmen(p, tage)) }, 'Verschieben zurücknehmen')]),
+      p === jetzt && el('button', { class: 'knopf leise klein', onclick: () => trainingMenue(p, tage) }, 'Trainingstag erstellen')),
     zeilen(el('ul', { class: 'planwoche' }, tage.map((t) => {
       const l = laeufeBei(t.datum), kern = (t.schritte || []).filter((x) => !/^(Ein|Aus)laufen/.test(x)).join(' · ');
       return el('li', null, el('button', { class: 'plantagzeile' + (t.datum === h ? ' heutig' : '') + (t.datum === planWahl.tag ? ' offen' : ''), onclick: () => planZeigen({ tag: t.datum === h && p === jetzt ? null : t.datum }) },
-        el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, t.titel, t.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
+        el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, teileVon(t).map((x) => el('span', { class: 'einheit' }, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')]))),
         quer.matches && el('span', { class: 'kurz' }, kern),
-        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`), erledigt(t) && el('span', { class: 'ist' }, '✓ erledigt')),
+        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`), erledigtText(t) && el('span', { class: 'ist' }, erledigtText(t))),
         !quer.matches && kern && el('span', { class: 'kurz' }, kern)));
     })))];
 }
@@ -923,7 +1057,7 @@ function fuellePlan() {
 
 /* Tempotraining laut Plan zählt nicht als lockerer Lauf, auch wenn keine Notiz dabeisteht. */
 const formLaeufe = () => {
-  const hart = new Set(plaeneMitTausch().flatMap(alleTage).filter((t) => t.hart && !/lang/i.test(t.titel)).map((t) => t.datum));
+  const hart = new Set(plaeneMitTausch().flatMap(alleTage).filter((t) => teileVon(t).some((x) => x.hart && !/lang/i.test(x.titel) && (!t.teile || x.km > 0))).map((t) => t.datum));
   return st.lockereLaeufe(stand.gesamt, hart);
 };
 const formText = (x) => `${datum(x.datum)}: ${km(x.lauf.distanz)} km in ${pace(tempo(x.lauf))} /km bei Puls ${pulsVon(x.lauf)}`;
@@ -1078,6 +1212,7 @@ window.addEventListener('hashchange', sicher(() => zeichne()));
 try {
   await laden();
   await alteTauscheNachziehen();
+  await hakenUmstellen();
   await zeichne();
   planAbgleich();
 } catch (e) {
