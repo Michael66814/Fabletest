@@ -719,10 +719,11 @@ const plaeneMitTausch = () => (stand.einst.plaene || []).map((p) => mitTausch(p,
 const abhakbar = (teil) => !teil.km && !istFrei(teil) && teil.datum <= heute();
 const erledigt = (teil) => abhakbar(teil) && !!stand.einst.planhaken?.[quelle(teil)];
 const ohneTage = (haken = {}, von, bis) => Object.fromEntries(Object.entries(haken).filter(([d]) => d < von || d > bis));
-/* Einheiten eines Doppeltrainings, die geschafft sind. Gelaufene Läufe zählen der Reihe nach für die Laufeinheiten. */
-function geschafft(t) {
-  const laeufe = teileVon(t).filter((x) => x.km > 0).slice(0, laeufeBei(t.datum).length);
-  return new Set(teileVon(t).filter((x) => erledigt(x) || laeufe.includes(x)));
+/* Läufe des Tages je Einheit: der Reihe nach auf die Laufeinheiten verteilt, ohne Laufeinheit bei der ersten */
+function laeufeJeTeil(t) {
+  const alle = teileVon(t), orte = alle.filter((x) => x.km > 0), je = new Map(alle.map((x) => [x, []]));
+  laeufeBei(t.datum).forEach((l, i) => je.get(orte[Math.min(i, orte.length - 1)] || alle[0]).push(l));
+  return je;
 }
 
 async function abhaken(teil) {
@@ -976,13 +977,13 @@ function planLage() {
 }
 
 function tagInhalt(p, t, aenderbar) {
-  const alle = teileVon(t), mitLauf = Math.max(0, alle.findIndex((x) => x.km > 0)); // dort stehen die gelaufenen Läufe
+  const alle = teileVon(t), je = laeufeJeTeil(t);
   const woche = () => p.wochen.find((w) => w.tage.includes(t)).tage;
-  return [alle.map((x, i) => {
+  return [alle.map((x) => {
     const k = p.kraft?.[x.kraft], inhalt = [
       el('h2', { class: 'plantitel' }, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
       x.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(x.km), 'km')),
-      i === mitLauf && laeufeBei(t.datum).map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen${l.datum === t.datum ? '' : ` am ${kurzTag(l.datum)}`}`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
+      je.get(x).map((l) => el('a', { class: 'gelaufen', href: laufZiel(l) }, punkte(l), `${km(l.distanz, 2)} km gelaufen${l.datum === t.datum ? '' : ` am ${kurzTag(l.datum)}`}`, el('span', null, tempo(l) ? pace(tempo(l)) + ' /km' : ''))),
       abhakbar(x) && el('button', { class: 'knopf abhaken' + (erledigt(x) ? '' : ' leise'), 'aria-pressed': String(erledigt(x)), onclick: sicher(() => abhaken(x)) }, erledigt(x) ? '✓ Erledigt' : 'Erledigt'),
       x.statt && el('p', { class: 'hinweis' }, `Verschoben, im Plan steht das am ${kurzTag(x.statt)}`),
       x.schritte?.length > 0 && el('ul', null, x.schritte.map((s) => el('li', null, s))),
@@ -1034,13 +1035,14 @@ function planWochenKarte({ p, w, h, jetzt }) {
       verschoben && [' ', el('button', { class: 'textlink', onclick: sicher(() => tauschZuruecknehmen(p, tage)) }, 'Verschieben zurücknehmen')]),
       p === jetzt && el('button', { class: 'knopf leise klein', onclick: () => trainingMenue(p, tage) }, 'Trainingstag erstellen')),
     zeilen(el('ul', { class: 'planwoche' }, tage.map((t) => {
-      const l = laeufeBei(t.datum), kern = (t.schritte || []).filter((x) => !/^(Ein|Aus)laufen/.test(x)).join(' · ');
-      const fertig = t.teile ? geschafft(t) : new Set(); // beim Doppeltraining steht der Haken direkt an der Einheit
-      return el('li', null, el('button', { class: 'plantagzeile' + (t.datum === h ? ' heutig' : '') + (t.datum === planWahl.tag ? ' offen' : ''), onclick: () => planZeigen({ tag: t.datum === h && p === jetzt ? null : t.datum }) },
-        el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, teileVon(t).map((x) => el('span', { class: 'einheit' }, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')], fertig.has(x) && [' ', el('span', { class: 'fertig', role: 'img', 'aria-label': 'erledigt' }, '✓')]))),
-        quer.matches && el('span', { class: 'kurz' }, kern),
-        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`), !t.teile && erledigt(t) && el('span', { class: 'ist' }, '✓ erledigt')),
-        !quer.matches && kern && el('span', { class: 'kurz' }, kern)));
+      const je = laeufeJeTeil(t), kern = (x) => (x.schritte || []).filter((s) => !/^(Ein|Aus)laufen/.test(s)).join(' · ');
+      return el('li', null, el('button', { class: 'plantagzeile' + (t.teile ? ' doppelt' : '') + (t.datum === h ? ' heutig' : '') + (t.datum === planWahl.tag ? ' offen' : ''), onclick: () => planZeigen({ tag: t.datum === h && p === jetzt ? null : t.datum }) },
+        el('span', { class: 'wann', stil: quer.matches && { 'grid-row': `span ${je.size}` } }, kurzTag(t.datum)),
+        // Jede Einheit hat ihre eigene Zeile, damit Kilometer und Haken rechts auf ihrer Höhe stehen.
+        [...je].map(([x, l]) => [el('b', null, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
+          quer.matches && el('span', { class: 'kurz' }, kern(x)),
+          el('span', { class: 'pkm' }, x.km > 0 && ganzeKm(x.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`), erledigt(x) && el('span', { class: 'ist' }, '✓ erledigt')),
+          !quer.matches && kern(x) && el('span', { class: 'kurz' }, kern(x))])));
     })))];
 }
 
