@@ -707,9 +707,15 @@ const planLader = (klasse, text) => [
 /* Übernimmt eine Auswahl und zeichnet nur den Plan neu. */
 function planZeigen(neu) {
   Object.assign(planWahl, neu);
-  const ort = document.querySelector('.planseite') || inhalt;
+  const ort = document.querySelector('.planseite') || inhalt, gleich = !Object.keys(neu).length; // gleich: nur Haken oder Einheiten haben sich geändert
+  const rollt = () => [ort.querySelector('.b-tag'), ort.querySelector('.planwoche')], infos = () => [...ort.querySelectorAll('.b-tag details')];
+  const oben = rollt().map((r) => r?.scrollTop || 0), offen = new Set(infos().filter((d) => d.open).map((d) => d.firstChild.textContent)), seite = window.scrollY;
   ort.replaceChildren(...planTeile().flat(Infinity).filter(Boolean));
   if (ort !== inhalt) fuellePlan();
+  if (gleich) for (const d of infos()) d.open = offen.has(d.firstChild.textContent);
+  // Die Ansicht bleibt, wo sie war. Nur ein anderer Tag beginnt oben.
+  rollt().forEach((r, i) => { if (r && (gleich || (i === 1 && !('woche' in neu)))) r.scrollTop = oben[i]; });
+  if (gleich) window.scrollTo(0, seite);
   if ('tag' in neu) (document.querySelector('.b-tag') || inhalt).scrollIntoView({ block: 'nearest' });
 }
 
