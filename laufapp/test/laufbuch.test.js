@@ -213,6 +213,15 @@ test('Doppeltraining und eigene Einheiten im Plan', () => {
   t = pl.tausche(p, t, mo, tu);
   assert.equal(zeigt(p, t), 'Ski | Frei | Frei | Kraft + 8 km');
   assert.deepEqual(pl.zurueckgelegt(p, t, [mo, di, mi, tu]), {});
+  // trennen: eine Einheit auf einen anderen Tag, der Lauf geht mit
+  t = pl.legeZusammen(p, {}, mo, di);
+  const doppelt = pl.mitTausch(p, t);
+  assert.deepEqual(pl.trenne(p, t, mo, di, di), {});
+  assert.equal(zeigt(p, pl.trenne(p, t, mo, di, mi)), 'Kraft | Frei | 8 km | Ski');
+  assert.equal(zeigt(p, pl.trenne(p, t, mo, mo, tu)), '8 km | Frei | Frei | Ski + Kraft');
+  assert.deepEqual(pl.laeufeTrennen(doppelt, { [di]: mo }, [di], mo, di, di), {});
+  assert.deepEqual(pl.laeufeTrennen(doppelt, { [di]: mo }, [di], mo, di, mi), { [di]: mi });
+  assert.deepEqual(pl.laeufeTrennen(doppelt, { [di]: mo }, [di], mo, mo, tu), { [di]: mo });
   // eigene Einheit: ersetzt den freien Tag, sonst Doppeltraining
   assert.equal(zeigt(p, pl.mitEigener(p, {}, eigene(mi, 'Fußball'))), 'Kraft | 8 km | Fußball | Ski');
   t = pl.mitEigener(p, {}, eigene(mo, 'Fußball'));

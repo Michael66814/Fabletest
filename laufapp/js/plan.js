@@ -116,6 +116,12 @@ export function legeZusammen(p, tausch, ziel, weg) {
   return aufraeumen(tage, { ...tausch, [ziel]: ohneFrei(tage, [...teile(tage, tausch, ziel), ...teile(tage, tausch, weg)]), [weg]: [] });
 }
 
+/* Verschiebt eine einzelne Einheit (kennung: ihre `quelle`) eines Doppeltrainings auf einen anderen Tag. */
+export function trenne(p, tausch, ort, kennung, ziel) {
+  const tage = nachTag(p), hier = teile(tage, tausch, ort), ist = (x) => (x.eigen || x.von) === kennung;
+  return aufraeumen(tage, { ...tausch, [ort]: hier.filter((x) => !ist(x)), [ziel]: [...ohneFrei(tage, teile(tage, tausch, ziel)), ...hier.filter(ist)] });
+}
+
 export function ohneEigene(p, tausch, id) {
   return aufraeumen(nachTag(p), Object.fromEntries(Object.entries(tausch).map(([d, l]) => [d, [].concat(l).filter((x) => x.eigen !== id)])));
 }
@@ -154,6 +160,15 @@ export function laeufeMitnehmen(p, orte, laufTage, a, b) {
   for (const [liste, ziel] of [[vonA, b], [vonB, a]]) {
     for (const t of liste) if (alle || (laufA && laufB && orte[t])) { if (t === ziel) delete neu[t]; else neu[t] = ziel; }
   }
+  return neu;
+}
+
+/* Beim Trennen gehen die Läufe mit der Laufeinheit. Bleibt dort noch eine andere, entscheidet das Datum des Laufs. */
+export function laeufeTrennen(p, orte, laufTage, ort, kennung, ziel) {
+  const alle = teileVon(nachTag(p).get(ort)), mit = (x) => quelle(x) === kennung;
+  if (!(alle.find(mit)?.km > 0)) return orte;
+  const bleibtLauf = alle.some((x) => !mit(x) && x.km > 0), neu = { ...orte };
+  for (const t of laufTage) if ((orte[t] || t) === ort && (!bleibtLauf || t === ziel)) { if (t === ziel) delete neu[t]; else neu[t] = ziel; }
   return neu;
 }
 

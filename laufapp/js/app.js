@@ -5,7 +5,7 @@ import * as st from './stats.js';
 import { saeulen, huegel, punktejahr, linie, wolke } from './charts.js';
 import { strecke } from './karte.js';
 import { leseDateien, ausTabelle, heute } from './import.js';
-import { lesePlan, einordnen, alleTage, planKm, zeitraum, aktueller, wocheMit, istFrei, teileVon, quelle, gueltigerTausch, mitTausch, tausche, legeZusammen, mitEigener, ohneEigene, zurueckgelegt, neueHarteFolgen, laeufeMitnehmen, laeufeZusammenlegen } from './plan.js';
+import { lesePlan, einordnen, alleTage, planKm, zeitraum, aktueller, wocheMit, istFrei, teileVon, quelle, gueltigerTausch, mitTausch, tausche, legeZusammen, trenne, mitEigener, ohneEigene, zurueckgelegt, neueHarteFolgen, laeufeMitnehmen, laeufeZusammenlegen, laeufeTrennen } from './plan.js';
 import { oeffne } from './planpost.js';
 
 const inhalt = document.getElementById('inhalt');
@@ -766,6 +766,37 @@ function tageZusammenlegen(p, a, b) {
   d.showModal();
 }
 
+/* Felder der Menüs im Plan */
+const chipFeld = (name, liste, an, waehle) => el('fieldset', { class: 'feld' }, el('legend', null, name), el('div', { class: 'auswahl' }, liste.map(([id, was]) =>
+  el('button', { type: 'button', 'aria-pressed': String(an(id)), onclick: () => waehle(id) }, was))));
+const tagFeld = (name, tage, an, waehle, hinweis) => el('fieldset', { class: 'feld' }, el('legend', null, name), el('div', { class: 'tage' }, tage.map((t) =>
+  el('button', { type: 'button', 'aria-pressed': String(t.datum === an), onclick: () => waehle(t.datum) },
+    el('b', null, wochentag(t.datum)), el('span', null, `${Number(t.datum.slice(8))}.${Number(t.datum.slice(5, 7))}.`), el('small', null, istFrei(t) ? 'frei' : t.titel)))),
+el('p', { class: 'hinweis', 'aria-live': 'polite' }, hinweis));
+
+/* Fragt, welche Einheit eines Doppeltrainings auf welchen anderen Tag soll. */
+function trennMenue(p, tage, t) {
+  let teil = null, ziel = null;
+  const malen = () => {
+    const nach = tage.find((x) => x.datum === ziel);
+    d.replaceChildren(el('h2', null, `${kurzTag(t.datum)} trennen`),
+      chipFeld('Was soll auf einen anderen Tag?', teileVon(t).map((x) => [x, x.titel]), (x) => x === teil, (x) => { teil = x; malen(); }),
+      tagFeld('Auf welchen Tag?', tage.filter((x) => x !== t), ziel, (x) => { ziel = x; malen(); }, nach && (istFrei(nach) ? 'Ersetzt den freien Tag.' : `Wird ein Doppeltraining mit: ${nach.titel}`)),
+      el('div', { class: 'knoepfe' }, el('button', { type: 'button', class: 'knopf leise', onclick: () => d.close() }, 'Abbrechen'),
+        el('button', { type: 'button', class: 'knopf', disabled: !teil || !ziel, onclick: sicher(async () => {
+          const kennung = quelle(teil);
+          await tauschSpeichern(p, trenne(planRoh(p), tauschVon(p), t.datum, kennung, ziel), laeufeTrennen(p, stand.einst.planlaeufe || {}, laufTage(), t.datum, kennung, ziel));
+          d.close();
+          planZeigen({});
+          meldung(`${teil.titel} auf ${kurzTag(ziel)} verschoben.`);
+        }) }, 'Verschieben')));
+  };
+  const d = el('dialog', { class: 'menue', onclose: () => d.remove(), 'aria-label': 'Tag trennen' });
+  malen();
+  document.body.append(d);
+  d.showModal();
+}
+
 async function tauschZuruecknehmen(p, tage) {
   await tauschSpeichern(p, zurueckgelegt(planRoh(p), tauschVon(p), tage.map((t) => t.datum)), ohneTage(stand.einst.planlaeufe, tage[0].datum, tage.at(-1).datum));
   planZeigen({});
@@ -789,8 +820,7 @@ const ARTEN = {
 function trainingMenue(p, tage, alt) {
   const start = tage.find((t) => t.datum === (planWahl.tag || heute())) || tage.find((t) => t.datum > heute()) || tage[0];
   const f = alt ? { ...alt.angaben, tag: alt.datum } : { art: 'lauf', sorten: ['Locker'], km: '', dauer: '', genau: '', name: '', hart: false, tag: start.datum };
-  const chips = (name, liste, an, waehle) => el('fieldset', { class: 'feld' }, el('legend', null, name), el('div', { class: 'auswahl' }, liste.map(([id, was]) =>
-    el('button', { type: 'button', 'aria-pressed': String(an(id)), onclick: () => { waehle(id); malen(); } }, was))));
+  const chips = (name, liste, an, waehle) => chipFeld(name, liste, an, (id) => { waehle(id); malen(); });
   const eingabe = (name, attr) => el(name === 'genau' ? 'textarea' : 'input', { name, ...attr, ...(name === 'genau' ? { wert: f[name] } : { value: f[name] }), oninput: (e) => { f[name] = e.target.value; } });
   const fehler = el('p', { class: 'warnung', role: 'alert' }); // im Menü selbst, die Meldung unten läge dahinter
   const fehlt = (text, wo) => { fehler.textContent = text; form.querySelector(`[name=${wo}]`).focus(); };
@@ -821,9 +851,7 @@ function trainingMenue(p, tage, alt) {
       el('div', { class: 'paar' }, f.art === 'lauf' ? feld('Länge in km', eingabe('km', { type: 'text', inputmode: 'decimal', maxlength: 6 })) : feld('Dauer in Minuten (freiwillig)', eingabe('dauer', { type: 'number', min: 1, max: 1440, inputmode: 'numeric' })),
         feld('Genaueres (freiwillig)', eingabe('genau', { rows: 2, maxlength: 600, placeholder: art.beispiel }))),
       el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: f.hart, onchange: (e) => { f.hart = e.target.checked; } }), 'Als harte Einheit markieren'),
-      el('fieldset', { class: 'feld' }, el('legend', null, 'An welchem Tag?'), el('div', { class: 'tage' }, tage.map((t) => el('button', { type: 'button', 'aria-pressed': String(t.datum === f.tag), onclick: () => { f.tag = t.datum; malen(); } },
-        el('b', null, wochentag(t.datum)), el('span', null, `${Number(t.datum.slice(8))}.${Number(t.datum.slice(5, 7))}.`), el('small', null, istFrei(t) ? 'frei' : t.titel)))),
-      el('p', { class: 'hinweis', 'aria-live': 'polite' }, andere.length ? `Wird ein Doppeltraining mit: ${andere.map((x) => x.titel).join(' und ')}` : alt && ziel.datum === alt.datum ? 'Bleibt an diesem Tag.' : 'Ersetzt den freien Tag.')),
+      tagFeld('An welchem Tag?', tage, f.tag, (x) => { f.tag = x; malen(); }, andere.length ? `Wird ein Doppeltraining mit: ${andere.map((x) => x.titel).join(' und ')}` : alt && ziel.datum === alt.datum ? 'Bleibt an diesem Tag.' : 'Ersetzt den freien Tag.'),
       fehler, el('div', { class: 'knoepfe' }, el('button', { type: 'button', class: 'knopf leise', onclick: () => d.close() }, 'Abbrechen'),
         alt && el('button', { type: 'button', class: 'knopf leise', onclick: sicher(async () => {
           await tauschSpeichern(p, ohneEigene(planRoh(p), tauschVon(p), alt.eigen));
@@ -948,7 +976,8 @@ function planLage() {
 
 function tagInhalt(p, t, aenderbar) {
   const alle = teileVon(t), mitLauf = Math.max(0, alle.findIndex((x) => x.km > 0)); // dort stehen die gelaufenen Läufe
-  return alle.map((x, i) => {
+  const woche = () => p.wochen.find((w) => w.tage.includes(t)).tage;
+  return [alle.map((x, i) => {
     const k = p.kraft?.[x.kraft], inhalt = [
       el('h2', { class: 'plantitel' }, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')]),
       x.km > 0 && el('p', { class: 'gross' }, einheit(ganzeKm(x.km), 'km')),
@@ -958,9 +987,9 @@ function tagInhalt(p, t, aenderbar) {
       x.schritte?.length > 0 && el('ul', null, x.schritte.map((s) => el('li', null, s))),
       k && [el('h2', null, k.name), zweispaltig(k.uebungen, 'uebungen')],
       x.hinweis && el('p', { class: 'hinweis' }, x.hinweis),
-      x.eigen && el('p', { class: 'hinweis' }, 'Selbst erstellt. ', aenderbar && el('button', { class: 'textlink', onclick: () => trainingMenue(p, p.wochen.find((w) => w.tage.includes(t)).tage, x) }, 'Bearbeiten'))];
+      x.eigen && el('p', { class: 'hinweis' }, 'Selbst erstellt. ', aenderbar && el('button', { class: 'textlink', onclick: () => trainingMenue(p, woche(), x) }, 'Bearbeiten'))];
     return alle.length > 1 ? el('section', { class: 'teil' }, inhalt) : inhalt;
-  });
+  }), aenderbar && alle.length > 1 && el('p', { class: 'hinweis' }, 'Doppeltraining. ', el('button', { class: 'textlink', onclick: () => trennMenue(p, woche(), t) }, 'Tag trennen'))];
 }
 
 function planTagKarte({ p, h, jetzt }) {
