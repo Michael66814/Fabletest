@@ -719,9 +719,10 @@ const plaeneMitTausch = () => (stand.einst.plaene || []).map((p) => mitTausch(p,
 const abhakbar = (teil) => !teil.km && !istFrei(teil) && teil.datum <= heute();
 const erledigt = (teil) => abhakbar(teil) && !!stand.einst.planhaken?.[quelle(teil)];
 const ohneTage = (haken = {}, von, bis) => Object.fromEntries(Object.entries(haken).filter(([d]) => d < von || d > bis));
-function erledigtText(t) {
-  const alle = teileVon(t).filter(abhakbar), fertig = alle.filter(erledigt).length;
-  return fertig > 0 && (fertig === alle.length ? '✓ erledigt' : `✓ ${fertig} von ${alle.length}`);
+/* Einheiten eines Doppeltrainings, die geschafft sind. Gelaufene Läufe zählen der Reihe nach für die Laufeinheiten. */
+function geschafft(t) {
+  const laeufe = teileVon(t).filter((x) => x.km > 0).slice(0, laeufeBei(t.datum).length);
+  return new Set(teileVon(t).filter((x) => erledigt(x) || laeufe.includes(x)));
 }
 
 async function abhaken(teil) {
@@ -1034,10 +1035,11 @@ function planWochenKarte({ p, w, h, jetzt }) {
       p === jetzt && el('button', { class: 'knopf leise klein', onclick: () => trainingMenue(p, tage) }, 'Trainingstag erstellen')),
     zeilen(el('ul', { class: 'planwoche' }, tage.map((t) => {
       const l = laeufeBei(t.datum), kern = (t.schritte || []).filter((x) => !/^(Ein|Aus)laufen/.test(x)).join(' · ');
+      const fertig = t.teile ? geschafft(t) : new Set(); // beim Doppeltraining steht der Haken direkt an der Einheit
       return el('li', null, el('button', { class: 'plantagzeile' + (t.datum === h ? ' heutig' : '') + (t.datum === planWahl.tag ? ' offen' : ''), onclick: () => planZeigen({ tag: t.datum === h && p === jetzt ? null : t.datum }) },
-        el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, teileVon(t).map((x) => el('span', { class: 'einheit' }, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')]))),
+        el('span', { class: 'wann' }, kurzTag(t.datum)), el('b', null, teileVon(t).map((x) => el('span', { class: 'einheit' }, x.titel, x.hart && [' ', el('span', { class: 'hart' }, 'hart')], fertig.has(x) && [' ', el('span', { class: 'fertig', role: 'img', 'aria-label': 'erledigt' }, '✓')]))),
         quer.matches && el('span', { class: 'kurz' }, kern),
-        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`), erledigtText(t) && el('span', { class: 'ist' }, erledigtText(t))),
+        el('span', { class: 'pkm' }, t.km > 0 && ganzeKm(t.km) + ' km', l.length > 0 && el('span', { class: 'ist' }, `✓ ${summeKm(l)} km`), !t.teile && erledigt(t) && el('span', { class: 'ist' }, '✓ erledigt')),
         !quer.matches && kern && el('span', { class: 'kurz' }, kern)));
     })))];
 }
