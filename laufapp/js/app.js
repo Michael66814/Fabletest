@@ -1367,6 +1367,55 @@ inhalt.addEventListener('scroll', () => {
   zeigeSeite();
 }, { passive: true });
 
+/* ---------- Wischen im Hochformat ---------- */
+
+/* Hier ist jede Seite unterschiedlich lang und scrollt für sich, deshalb schiebt der Finger die Seite selbst zur Nachbarin. */
+const HOCHSEITEN = ['laeufe', 'statistik', 'form', 'schuhe', 'plan', 'daten']; // wie im Menü unten, Form gehört zur Statistik
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+let wisch = null, einflug = 0; // einflug: 1 kommt von rechts, -1 von links
+const nachbar = (richtung) => HOCHSEITEN[HOCHSEITEN.indexOf(location.hash.split('/')[1] || 'laeufe') + richtung];
+
+function wischEnde(e) {
+  if (!wisch) return;
+  const { an, dx, zeit } = wisch, richtung = dx < 0 ? 1 : -1, ziel = nachbar(richtung), von = inhalt.style.transform;
+  wisch = null;
+  if (!an) return;
+  const flott = Math.abs(dx) / (e.timeStamp - zeit) > 0.3;
+  if (e.type !== 'touchend' || !ziel || Math.abs(dx) < (flott ? 40 : innerWidth * 0.3)) {
+    inhalt.style.transform = '';
+    if (!ruhig.matches) inhalt.animate([{ transform: von }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+    return;
+  }
+  einflug = richtung;
+  const weiter = () => location.replace('#/' + ziel); // wie im Querformat: „Zurück“ geht nicht jeden Wisch einzeln durch
+  if (ruhig.matches) { weiter(); return; }
+  inhalt.style.transform = `translateX(${-richtung * 100}vw)`;
+  inhalt.animate([{ transform: von }, { transform: inhalt.style.transform }], { duration: 130, easing: 'ease-in' }).onfinish = weiter;
+}
+
+inhalt.addEventListener('touchstart', (e) => {
+  if (e.touches.length > 1) { wischEnde(e); return; }
+  if (quer.matches || einflug || !inhalt.classList.contains('wischbar') || e.target.closest('input, textarea, select')) return;
+  const { clientX: x, clientY: y } = e.touches[0];
+  wisch = { x, y, dx: 0, zeit: e.timeStamp, an: false, diagramm: e.target.closest('.wisch') };
+}, { passive: true });
+inhalt.addEventListener('touchmove', (e) => {
+  if (!wisch) return;
+  const { clientX, clientY } = e.touches[0], dx = clientX - wisch.x, dy = clientY - wisch.y, d = wisch.diagramm;
+  if (!wisch.an) {
+    if (Math.hypot(dx, dy) < 8) return;
+    // Ein Diagramm scrollt erst selbst bis zum Ende, und ein angehobener Tag im Plan geht vor.
+    const besetzt = d && (dx > 0 ? d.scrollLeft > 1 : d.scrollLeft < d.scrollWidth - d.clientWidth - 1);
+    if (Math.abs(dx) <= Math.abs(dy) || besetzt || document.querySelector('.gezogen, .gepaart')) { wisch = null; return; }
+    wisch.an = true;
+  }
+  if (e.cancelable) e.preventDefault(); // geht nicht, solange die Seite vom Scrollen noch nachläuft
+  wisch.dx = dx;
+  inhalt.style.transform = `translateX(${nachbar(dx < 0 ? 1 : -1) ? dx : dx / 5}px)`;
+}, { passive: false });
+inhalt.addEventListener('touchend', wischEnde);
+inhalt.addEventListener('touchcancel', wischEnde);
+
 /* ---------- Navigation ---------- */
 
 const ANSICHTEN = {
@@ -1393,7 +1442,11 @@ async function zeichne(nachOben = true) {
   const vorher = [...gescrollt];
   gezeichnetAm = heute();
   inhalt.classList.toggle('seiten', alles);
+  inhalt.classList.toggle('wischbar', !alles && !wert && HOCHSEITEN.includes(name || 'laeufe'));
   inhalt.replaceChildren(...[teile].flat(Infinity).filter(Boolean));
+  inhalt.style.transform = '';
+  if (einflug && !ruhig.matches) inhalt.animate([{ transform: `translateX(${einflug * 100}vw)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+  einflug = 0;
   if (alles) {
     seite = ansicht === ansichtForm ? 2 : ansicht === ansichtPlan ? 1 : 0;
     inhalt.scrollLeft = seite * inhalt.clientWidth;
