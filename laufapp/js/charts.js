@@ -13,10 +13,11 @@ function rahmen(titel, inhalt, ablesen, start) {
   return { zeige, figur: el('figure', { class: 'diagramm' }, el('figcaption', null, titel), zeile, inhalt) };
 }
 
-/* Waagerecht wischbarer Bereich, der am rechten Ende (heute) beginnt */
-function wischen(titel, bild) {
+/* Waagerecht wischbarer Bereich, der am rechten Ende (heute) beginnt. Liegt `stelle` dann nicht im Bild, kommt sie in die Mitte;
+   links sind `verdeckt` Pixel nicht zu sehen. */
+function wischen(titel, bild, stelle = Infinity, verdeckt = 0) {
   const w = el('div', { class: 'wisch', tabindex: 0, role: 'group', 'aria-label': titel + ', zur Seite wischen für ältere Werte' }, bild);
-  requestAnimationFrame(() => { w.scrollLeft = w.scrollWidth; });
+  requestAnimationFrame(() => { w.scrollLeft = stelle < w.scrollWidth - w.clientWidth + verdeckt + 20 ? stelle - (verdeckt + w.clientWidth) / 2 : w.scrollWidth; });
   return w;
 }
 
@@ -41,10 +42,11 @@ export function saeulen({ titel, werte, hoehe: H, schritt = 27, waehle }) {
   return wischen(titel, g);
 }
 
-/* Dieselben Werte als Hügelkette; wert = null ist ein Tal ohne Angabe. `links` und `rechts` sind Ränder, in denen der Hang nur ausläuft. */
-export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle, jetzt = werte.length - 1, gewaehlt, zeige }) {
-  const B = links + werte.length * schritt + rechts, fuss = H - 36;
-  const max = Math.max(...werte.map((w) => w.wert), 1), hub = Math.max(40, H - 128);
+/* Dieselben Werte als Hügelkette. `links` und `rechts` sind Ränder, in denen der Hang nur ausläuft.
+   werte: [{wert, name, zeile, gruppe}], zeile = zweite Zeile unter dem Namen; Gipfel derselben Gruppe leuchten zusammen auf */
+export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle, jetzt = werte.length - 1, gewaehlt = -1, zeige }) {
+  const zwei = werte.some((w) => w.zeile), B = links + werte.length * schritt + rechts, fuss = H - (zwei ? 54 : 36);
+  const max = Math.max(...werte.map((w) => w.wert), 1), hub = Math.max(40, H - (zwei ? 136 : 128));
   const p = werte.map((w, i) => [links + (i + 0.5) * schritt, fuss - w.wert / max * hub]);
   const linie = [[-schritt, fuss - 6], ...(links > schritt ? [[links - schritt / 2, fuss - 6]] : []), ...p, [B + schritt / 2, fuss - hub * 0.35]];
   let d = `M${linie[0]}`;
@@ -56,16 +58,20 @@ export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle,
     svg('defs', null, svg('linearGradient', { id: 'hang', x1: 0, y1: 0, x2: 0, y2: 1 },
       svg('stop', { offset: 0, 'stop-color': '#2f7f73' }), svg('stop', { offset: 1, 'stop-color': '#175a50' }))),
     svg('path', { d: `${d}V${H}H${-schritt}Z`, fill: 'url(#hang)' }));
-  const gruppen = werte.map(({ wert, name }, i) => svg('g', { class: 'gipfel' + (wert === null ? ' ohne' : '') + (i === jetzt ? ' jetzt' : '') + (i === gewaehlt ? ' gewaehlt' : ''), onclick: () => {
-    gruppen.forEach((a, j) => a.classList.toggle('gewaehlt', i === j));
-    waehle(i);
-  } }, svg('rect', { class: 'treffer', x: links + i * schritt, y: fuss - hub - 28, width: schritt, height: H - fuss + hub + 28 }),
-  wert !== null && svg('circle', { cx: p[i][0], cy: p[i][1], r: i === jetzt ? 6 : 3.5 }),
-  text('wert', p[i][0], p[i][1] - 11, wert === null ? '–' : zeige ? zeige(wert) : String(Math.round(wert))), text('name', p[i][0], H - 11, name)));
+  const markiere = (i) => gruppen.forEach((a, j) => {
+    a.classList.toggle('gewaehlt', i === j);
+    a.classList.toggle('gleich', i !== j && !!werte[i]?.gruppe && werte[i].gruppe === werte[j].gruppe);
+  });
+  const gruppen = werte.map(({ wert, name, zeile }, i) => svg('g', { class: 'gipfel' + (i === jetzt ? ' jetzt' : ''), onclick: () => { markiere(i); waehle(i); } },
+    svg('rect', { class: 'treffer', x: links + i * schritt, y: fuss - hub - 28, width: schritt, height: H - fuss + hub + 28 }),
+    svg('circle', { cx: p[i][0], cy: p[i][1], r: i === jetzt ? 6 : 3.5 }),
+    text('wert', p[i][0], p[i][1] - 11, zeige ? zeige(i) : String(Math.round(wert))),
+    text('name', p[i][0], H - (zwei ? 28 : 11), name), zwei && text('name zweite', p[i][0], H - 11, zeile)));
+  markiere(gewaehlt);
   g.append(...gruppen);
-  const w = wischen(titel, g);
+  const w = wischen(titel, g, p[gewaehlt]?.[0], links);
   // Links liegt die Laufliste über den Hügeln: Dort keine Zahlen durchscheinen lassen.
-  const blende = () => gruppen.forEach((a, i) => a.classList.toggle('verdeckt', p[i][0] - w.scrollLeft < links + 12));
+  const blende = () => gruppen.forEach((a, i) => a.classList.toggle('verdeckt', p[i][0] - w.scrollLeft < links + (zwei ? schritt * 0.45 : 12)));
   w.addEventListener('scroll', blende);
   requestAnimationFrame(blende);
   return w;
@@ -176,8 +182,8 @@ export function linie({ titel, punkte, umgekehrt = false, achseY, achseX, ablese
 
 /* Punktwolke über der Zeit mit geglätteter Linie; kleine Werte (schnelles Tempo) stehen oben. Ältere Punkte erscheinen
    beim Wischen, die Skala links bleibt stehen. punkte: [{x, y, farbe, name}] und linie: [{x, y}] mit x in Tagen,
-   y = null unterbricht die Linie; achseX: [[x, Text]]; proTag: Breite eines Tages */
-export function wolke({ titel, punkte, linie: verlauf, achseX, achseY, breite, hoehe: H, proTag, waehle }) {
+   y = null unterbricht die Linie; achseX: [[x, Text]]; proTag: Breite eines Tages; gewaehlt: hervorgehobener Punkt */
+export function wolke({ titel, punkte, linie: verlauf, achseX, achseY, breite, hoehe: H, proTag, waehle, gewaehlt = -1 }) {
   const L = 46, O = 14, U = 28, RAND = 18;
   const x0 = punkte[0].x, werte = punkte.map((p) => p.y), sicht = breite - L;
   const min = Math.floor((Math.min(...werte) - 5) / 15) * 15, max = Math.ceil((Math.max(...werte) + 5) / 15) * 15;
@@ -196,10 +202,10 @@ export function wolke({ titel, punkte, linie: verlauf, achseX, achseY, breite, h
     offen = p.y !== null;
     return teil;
   }).join('') }));
-  const gruppen = punkte.map((p, i) => svg('g', { class: 'laufwahl' + (i === punkte.length - 1 ? ' gewaehlt' : ''), onclick: () => {
+  const gruppen = punkte.map((p, i) => svg('g', { class: 'laufwahl' + (i === gewaehlt ? ' gewaehlt' : ''), onclick: () => {
     gruppen.forEach((a, j) => a.classList.toggle('gewaehlt', i === j));
     waehle(i);
   } }, svg('title', null, p.name), svg('circle', { class: 'treffer', cx: px(p.x), cy: py(p.y), r: 15 }), svg('circle', { class: 'ort', cx: px(p.x), cy: py(p.y), r: 6.5, fill: p.farbe })));
   g.append(...gruppen);
-  return el('div', { class: 'wolke' }, skala, wischen(titel, g));
+  return el('div', { class: 'wolke' }, skala, wischen(titel, g, gewaehlt < 0 ? Infinity : px(punkte[gewaehlt].x)));
 }

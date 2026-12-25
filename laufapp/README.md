@@ -73,10 +73,12 @@ anderen zieht. Hält man zwei Tage gleichzeitig gedrückt, werden sie zu einem D
 „Trainingstag erstellen“ legt eine eigene Einheit auf einen Tag der Woche: Ein freier Tag wird ersetzt, sonst entsteht ein
 Doppeltraining. Alle Änderungen werden getrennt vom Plan gespeichert und bleiben deshalb auch bei einer neuen Fassung erhalten.
 
-## Form (Test)
+## Form
 
-Dritte Seite im Querformat: das Tempo lockerer Läufe, umgerechnet auf Puls 150. Welche Läufe zählen, steht in `lockereLaeufe`
-in `js/stats.js`.
+Dritte Seite im Querformat. Oben steht das Tempo lockerer Läufe, umgerechnet auf Puls 150, unten das Tempotraining. Das liest die
+App aus den Notizen: `3× 8 min @ 4:15 (4:12)`, `5× 1000 m @ 3:55`, `20 min 4:20` oder `5 km 19:50`. In Klammern steht das gelaufene
+Tempo, es zählt vor dem geplanten. Verglichen wird immer dieselbe Einheit. Welche Läufe zählen, steht in `lockereLaeufe` und
+`tempoEinheiten` in `js/stats.js`.
 
 ## Läufe nach Strecke
 

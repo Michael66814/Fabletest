@@ -266,7 +266,14 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
 }
 .plantag .formliste { padding: 0; }
 .plantag .formliste li { margin: 0; }
-.formliste .zeile { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--linie); text-decoration: none; font-size: .9em; }
+.formliste .zeile { display: grid; grid-template-columns: 7.2em 1fr auto; gap: 8px; padding: 7px 0; border-top: 1px solid var(--linie); text-decoration: none; font-size: .9em; }
+.plantag > .urteil { margin: 0 0 2px; font-weight: 650; }
+.plantag .arten { margin: 0 0 10px; padding: 0; }
+.arten li { margin: 0; padding: 8px 0; border-top: 1px solid var(--linie); }
+.arten .zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.arten .km { font-size: 1.2em; font-weight: 750; }
+.arten .unten { flex-wrap: wrap; gap: 0 8px; font-size: .87em; color: var(--leise); }
+.arten .schneller { color: var(--akzent); font-weight: 600; }
 .wolke { display: flex; }
 .b-formlauf .zahlen { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-bottom: 10px; color: var(--leise); font-size: .88em; }
 .b-formlauf .zahlen b { display: block; color: var(--text); font-size: 1.3em; }
@@ -373,7 +380,8 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .b-formlauf { grid-area: lauf; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; }
   .b-formlauf .kopf h2 { margin: 0; font-size: 1.25em; }
   .b-formlauf .zahlen { flex-wrap: nowrap; justify-content: flex-start; gap: 3.2em; margin: 0; font-size: 1em; }
-  .b-formlauf .hinweis { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .b-formlauf .hinweis { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .huegelplatz .reiter { position: absolute; z-index: 1; right: calc(14px + env(safe-area-inset-right)); top: 0; padding: 3px; border-radius: 13px; background: var(--blatt); pointer-events: auto; }
   .b-woche .kopf .reiter { margin-left: auto; }
   .b-woche .planwoche, .b-woche .planliste { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .b-woche .planwoche { display: grid; grid-auto-rows: minmax(min-content, 1fr); }
@@ -391,10 +399,11 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .gipfel circle { fill: #fff; }
   .gipfel .wert { font-size: 15px; font-weight: 750; fill: #10302c; }
   .gipfel.jetzt .wert { font-size: 18px; }
-  .gipfel.ohne .name { opacity: .6; }
   .gipfel .name { font-size: 14px; font-weight: 600; fill: #e3f4ef; }
-  .gipfel.gewaehlt circle { fill: #ffd98a; }
-  .gipfel.gewaehlt .name { fill: #ffd98a; }
+  .gipfel .zweite { font-weight: 450; font-size: 13px; }
+  .gipfel:is(.gewaehlt, .gleich) circle { fill: #ffd98a; }
+  .gipfel.gewaehlt circle { r: 7px; }
+  .gipfel:is(.gewaehlt, .gleich) .name { fill: #ffd98a; }
 }
 /* Handy quer: kleinere Schrift, gleichmäßigere Spalten, die Seite scrollt nach unten */
 @media (orientation: landscape) and (min-width: 640px) and (max-width: 1099px) {
@@ -409,6 +418,8 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .huegelplatz .dkopf { left: calc((100% - 48px) * 1.2 / 3.3 + 40px); }
   .planseite { grid-template-columns: minmax(0, 1.2fr) minmax(0, 2.1fr); }
   .b-formlauf .zahlen { gap: 2em; }
+  .huegelplatz .genau { font-size: 1em; }
+  .huegelplatz .reiter button { padding: 5px 8px; font-size: 1em; }
   .b-woche .plantagzeile { grid-template-columns: 4.4em 11em 1fr 4.6em; }
   .uebersicht .plantitel { font-size: 1.5em; }
   .uebersicht .uebungen, .uebersicht .hinweis { font-size: 1em; }

@@ -230,7 +230,7 @@ export function fundstellen(notiz, suche) {
   return stellen.sort((a, b) => a[0] - b[0]).reduce((alle, s) => { const l = alle.at(-1); if (l && s[0] <= l[1]) l[1] = Math.max(l[1], s[1]); else alle.push(s); return alle; }, []);
 }
 
-/* ---------- Form (Test) ----------
+/* ---------- Form ----------
    Bei lockeren Läufen steigt das Tempo ungefähr im selben Verhältnis wie der Puls. Umgerechnet auf Puls 150
    lassen sie sich vergleichen: Wird dieses Tempo schneller, wird man fitter. */
 export const FORMPULS = 150;
@@ -239,7 +239,7 @@ const SCHNELL = /@|\d\s*[×x]\s*\d|\b[34]:\d\d\b|sprint|fahrtspiel|intervall|sch
 /* Lockere Läufe mit Puls, ältester zuerst: [{lauf, datum, form}], form in s/km. `hart(lauf)`: Tempotraining laut Plan */
 export function lockereLaeufe(laeufe, hart = () => false) {
   return laeufe.filter((l) => l.puls && l.dauer && l.distanz >= 5000 && l.puls <= 160 && l.dauer / l.distanz * 1000 <= 435 && !hart(l) &&
-    !(l.teile || [l]).some((t) => SCHNELL.test(t.notiz || '')))
+    !(l.teile || [l]).some((t) => SCHNELL.test(t.notiz || '') || ausNotiz(t.notiz || '')))
     .map((l) => ({ lauf: l, datum: l.datum, form: l.dauer / l.distanz * 1000 * l.puls / FORMPULS })).sort((a, b) => a.datum.localeCompare(b.datum));
 }
 
@@ -253,4 +253,41 @@ export function glaette(punkte, x, breite = 21) {
   let summe = 0, gewicht = 0;
   for (const p of punkte) { const g = Math.exp(-0.5 * ((p.x - x) / breite) ** 2); summe += g * p.y; gewicht += g; }
   return summe / gewicht;
+}
+
+/* ---------- Tempotraining ----------
+   Die Einheiten stehen in den Notizen, z. B. „3× 8 min @ 4:15 (4:12)“ oder „5× 1000 m @ 3:55“. In Klammern steht das
+   gelaufene Tempo, es zählt vor dem geplanten. Mit „in“ statt „@“ ist es die Zeit für die Strecke („800 m in 3:00“). */
+const ZEIT = '(\\d{1,2}:\\d\\d)', ENDE = '(?![:\\d]|\\s*(?:min(?!\\s*/)|h|uhr|pause|trab)\\b)', CIRCA = '\\s*(?:ca\\.?|~)?\\s*'; // Pausen und Uhrzeiten zählen nicht
+const EINHEIT = new RegExp(`((?:\\d+\\s*[×x]\\s*)*)(\\d+(?:[.,]\\d+)?)\\s*(min(?:uten)?|sek|s|km|k|m(?:eter)?)(?![a-zäöüß])\\s*(@|à|in|mit)?${CIRCA}${ZEIT}(?:\\s*[–-]\\s*${ZEIT})?${ENDE}(?:\\s*(?:min\\s*)?/\\s*km)?(?:\\s*\\(${CIRCA}${ZEIT}${ENDE}[^)]*\\))?`, 'gi');
+const TEST = new RegExp(`(?<!\\d|[×x]\\s*)5\\s*-?\\s*km?(?![a-zäöüß])[^\\d(]{0,15}(\\d\\d:\\d\\d)(?![:\\d]|\\s*uhr)(?:\\s*min)?(?:\\s*\\(${CIRCA}${ZEIT})?`, 'i');
+const TEMPO_AB = 280; // langsamer als 4:40 /km ist kein Tempotraining
+const istTempo = (pace) => pace > 150 && pace < TEMPO_AB;
+const sek = (t) => { const [m, s] = t.split(':'); return m * 60 + Number(s); };
+const mengeText = (m) => (m < 5000 ? `${m} m` : `${(m / 1000).toLocaleString('de-DE')} km`);
+
+function ausNotiz(notiz) {
+  const test = TEST.exec(notiz);
+  if (test) {
+    const zeit = sek(test[1]), pace = test[2] ? sek(test[2]) : zeit / 5;
+    if (istTempo(pace)) return { art: 'test', name: '5 km', pace, zeit };
+  }
+  return [...notiz.matchAll(EINHEIT)].map(([, mal, zahl, einheit, wort, von, bis, gelaufen]) => {
+    const n = Number(zahl.replace(',', '.')), meter = /^k/i.test(einheit) ? n * 1000 : /^m(?!in)/i.test(einheit) ? n : 0;
+    // Bei Strecken kann es auch die Zeit dafür sein: „800 m in 3:00“, „10 km 41:20“
+    const alsPace = (t) => [meter && (/^in$/i.test(wort) || t >= 600) && t / meter * 1000, t].find(istTempo);
+    const pace = (gelaufen && alsPace(sek(gelaufen))) || alsPace(bis ? (sek(von) + sek(bis)) / 2 : sek(von));
+    const faktoren = (mal.match(/\d+/g) || []).map(Number).filter((x) => x !== 1), min = meter ? meter / 1000 * pace / 60 : /^s/i.test(einheit) ? n / 60 : n;
+    return { art: min >= 6 ? 'schwelle' : 'intervalle', pace, umfang: faktoren.reduce((a, b) => a * b, min),
+      name: [...faktoren, meter ? mengeText(meter) : `${n.toLocaleString('de-DE')} ${/^s/i.test(einheit) ? 's' : 'min'}`].join(' × ') };
+  }).filter((x) => x.pace).sort((a, b) => b.umfang - a.umfang)[0]; // Hauptteil der Einheit
+}
+
+/* Tempoeinheiten, älteste zuerst: [{lauf, datum, art, name, pace, zeit, davor, erste}], pace in s/km, zeit nur beim Test.
+   `davor` und `erste` sind die letzte und die erste gleiche Einheit vorher. art: schwelle (ab 6 min am Stück), intervalle
+   oder test (5 km auf Zeit) */
+export function tempoEinheiten(laeufe) {
+  const liste = laeufe.map((lauf) => ({ lauf, datum: lauf.datum, ...ausNotiz(lauf.notiz || '') })).filter((x) => x.art).sort((a, b) => a.datum.localeCompare(b.datum));
+  liste.forEach((e, i) => { const gleiche = liste.slice(0, i).filter((x) => x.art === e.art && x.name === e.name); e.davor = gleiche.at(-1) || null; e.erste = gleiche[0] || null; });
+  return liste;
 }

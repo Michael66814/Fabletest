@@ -280,10 +280,29 @@ test('Form: nur lockere Läufe, umgerechnet auf Puls 150', () => {
     l('2026-03-06', 10, 320, 170), l('2026-03-07', 10, 360, null), l('2026-03-08', 10, 340, 150), l('2026-03-09', 18, 340, 150, 'am Ende 5k 4:50'), l('2026-03-10', 9, 360, 150, '6 Steigerungen, bis 0:10 Uhr')], (x) => x.datum === '2026-03-08');
   assert.deepEqual(f.map((x) => [x.datum, Math.round(x.form)]), [['2026-03-01', 336], ['2026-03-03', 360], ['2026-03-10', 360]]);
   const locker = (notiz) => st.lockereLaeufe([l('2026-03-01', 10, 360, 140, notiz)]).length;
-  assert.deepEqual(['neue Schuhe getestet', 'am weitesten', '5-km-Test', 'Testlauf', 'Fahrtspiel'].map(locker), [1, 1, 0, 0, 0]);
+  assert.deepEqual(['neue Schuhe getestet', 'am weitesten', '5-km-Test', 'Testlauf', 'Fahrtspiel', '5 km 19:50'].map(locker), [1, 1, 0, 0, 0, 0]);
   assert.equal(st.mitte([3, 1, 2]), 2);
   assert.equal(st.mitte([4, 1, 2, 3]), 2.5);
   assert.equal(Math.round(st.glaette([{ x: 0, y: 10 }, { x: 10, y: 20 }], 5)), 15);
+});
+
+test('Tempoeinheiten stehen in den Notizen', () => {
+  const lies = (notiz) => { const e = st.tempoEinheiten([{ datum: '2026-01-01', notiz }])[0]; return e && [e.art, e.name, Math.round(e.zeit || e.pace)]; };
+  assert.deepEqual(lies('Wind · 3× 7 min @ 4:20 (4:16)'), ['schwelle', '3 × 7 min', 256]); // Klammer: wirklich gelaufen
+  assert.deepEqual(lies('3x7min 4:20'), ['schwelle', '3 × 7 min', 260]);
+  assert.deepEqual(lies('2 × 10 Minuten mit 4:05–4:11 min/km (2:00 Trab)'), ['schwelle', '2 × 10 min', 248]);
+  assert.deepEqual(lies('4x1 km @ 3:58'), ['intervalle', '4 × 1000 m', 238]);
+  assert.deepEqual(lies('6× 400 m in 1:32 (1:30)'), ['intervalle', '6 × 400 m', 225]);
+  assert.deepEqual(lies('10 min 5:20, 20 min 4:30, 10 min 5:40'), ['schwelle', '20 min', 270]);
+  assert.deepEqual(lies('2× 8 min @ 4:15 + 4× 1 min @ 3:30'), ['schwelle', '2 × 8 min', 255]); // der größere Teil
+  assert.deepEqual(lies('10 km 43:20'), ['schwelle', '10 km', 260]);
+  assert.deepEqual(lies('5-km-Test: 19:50'), ['test', '5 km', 1190]);
+  assert.deepEqual(lies('2× 5 km in 22:30'), ['schwelle', '2 × 5 km', 270]);
+  for (const n of ['', '8× 1 min, 1:30 min Pause', '8× 1 min 3:00 Pause', 'km 10–12 @ 4:50 (4:35)', '20 min 4:55', '5 km, um 18:30 Uhr los', '30 km 2:35:10', '6 km à 5:25']) assert.equal(lies(n), undefined, n);
+
+  // Verglichen wird dieselbe Einheit, mit dem letzten und dem ersten Mal
+  const e = st.tempoEinheiten([['2026-03-01', '3× 7 min @ 4:10'], ['2026-01-01', '3× 7 min @ 4:20'], ['2026-02-01', '3x7 min 4:16'], ['2026-02-10', '3× 8 min @ 4:15'], ['2026-02-20', 'Locker']].map(([datum, notiz]) => ({ datum, notiz })));
+  assert.deepEqual(e.map((x) => [x.datum, x.davor?.datum, x.erste?.datum]), [['2026-01-01', undefined, undefined], ['2026-02-01', '2026-01-01', '2026-01-01'], ['2026-02-10', undefined, undefined], ['2026-03-01', '2026-02-01', '2026-01-01']]);
 });
 
 test('sw.js kennt alle Dateien und trägt die Kennung ihres Inhalts', () => {

@@ -20,6 +20,7 @@ async function laden() {
   stand.schuhe = schuhe.sort((a, b) => a.weg - b.weg || a.name.localeCompare(b.name, 'de'));
   stand.reihe = st.schuhReihe(schuhe, laeufe);
   stand.einst = Object.fromEntries(einst.map((e) => [e.id, e.wert]));
+  formWahl.lauf = formWahl.art = null;
 }
 
 async function speichern(tun) {
@@ -417,7 +418,7 @@ function ansichtStatistik() {
     el('div', { class: 'kacheln' }, kachel('Läufe', gesamt.anzahl.toLocaleString('de-DE')),
       kachel('Schnitt', einheit(km(gesamt.distanz / gesamt.anzahl), 'km')),
       laufzeit(gesamt.dauer)),
-    el('p', null, el('a', { href: '#/form' }, 'Form (Test)')),
+    el('p', null, el('a', { href: '#/form' }, 'Form und Tempotraining')),
     el('h2', null, 'Dein Jahr'), el('p', { class: 'hinweis', id: 'zeitraum' }, jahrZeitraum()), jahrDiagramm(breite, 340),
     wochenDiagramm(170),
     diagramm('Kilometer pro Monat', m, monatJahr, (o) => saeulen({ ...o, hoehe: 170, schritt: 34, werte: m.map((x) => ({ wert: x.distanz / 1000, name: monatKurz(x.ab) })) })),
@@ -1167,7 +1168,7 @@ function fuellePlan() {
       waehle: (i) => planZeigen({ woche: i, reiter: 'woche' }) }));
 }
 
-/* ---------- Form (Test) ---------- */
+/* ---------- Form ---------- */
 
 /* Tempotraining laut Plan zählt nicht als lockerer Lauf, auch wenn keine Notiz dabeisteht. */
 const formLaeufe = () => {
@@ -1176,36 +1177,90 @@ const formLaeufe = () => {
 };
 const formText = (x) => `${datum(x.datum)}: ${km(x.lauf.distanz)} km in ${pace(tempo(x.lauf))} /km bei Puls ${pulsVon(x.lauf)}`;
 
+const TEMPOARTEN = { schwelle: 'Schwelle', intervalle: 'Intervalle', test: '5-km-Test' };
+const ergebnis = (e) => e.zeit || e.pace;
+const ergebnisText = (e) => (e.zeit ? einheit(dauer(e.zeit), 'min') : einheit(pace(e.pace), '/km'));
+function abstand(e, davor) {
+  const s = Math.round(ergebnis(davor)) - Math.round(ergebnis(e)), n = Math.abs(s);
+  return { n, text: n < 60 ? `${n} s` : `${dauer(n)} min`, wort: s > 0 ? 'schneller' : 'langsamer' };
+}
+function vergleich(e, davor) {
+  const { n, text, wort } = abstand(e, davor);
+  return `${n ? `${text} ${wort} als` : 'gleich schnell wie'} am ${datumKurz(davor.datum)}`;
+}
+
+/* Was auf der Seite gewählt ist. Ein Lauf steht in der Mitte, egal in welchem Diagramm er angetippt wurde; null = der neueste. */
+const formWahl = { lauf: null, art: null, offen: new Set() };
+
+/* Alles für die Seite: lockere Läufe, Tempoeinheiten und der Lauf in der Mitte */
+function formDaten() {
+  const locker = formLaeufe(), tempo = st.tempoEinheiten(stand.laeufe);
+  // Im Hochformat gibt es nur das Diagramm der lockeren Läufe.
+  const alle = [...locker, ...(quer.matches ? tempo : [])].sort((a, b) => a.datum.localeCompare(b.datum)), wahl = alle.find((x) => x.lauf === formWahl.lauf) || alle.at(-1);
+  return { locker, tempo, wahl, art: tempo.some((e) => e.art === formWahl.art) ? formWahl.art : wahl?.art || tempo.at(-1)?.art };
+}
+
 const formLauf = (x) => [
   el('div', { class: 'kopf' }, el('h2', null, datumLang(x.datum)), el('a', { class: 'textknopf', href: laufZiel(x.lauf) }, 'Lauf öffnen')),
-  el('div', { class: 'zahlen' }, zahl('Strecke', einheit(km(x.lauf.distanz), 'km')), zahl('Pace', einheit(pace(tempo(x.lauf)), '/km')), zahl('Puls', einheit(pulsVon(x.lauf), 'bpm')), zahl(`Bei Puls ${st.FORMPULS}`, einheit(pace(x.form), '/km'))),
+  el('div', { class: 'zahlen' }, x.art
+    ? [zahl('Einheit', x.zeit ? TEMPOARTEN.test : x.name), zahl(x.zeit ? 'Zeit' : 'Tempo', ergebnisText(x)),
+      x.davor && [zahl(`Davor am ${datumKurz(x.davor.datum)}`, ergebnisText(x.davor)), zahl('Unterschied', abstand(x, x.davor).n ? einheit(abstand(x, x.davor).text, abstand(x, x.davor).wort) : 'keiner')],
+      x.lauf.pulsMax && zahl('Puls max.', einheit(Math.round(x.lauf.pulsMax), 'bpm'))]
+    : [zahl('Strecke', einheit(km(x.lauf.distanz), 'km')), zahl('Pace', einheit(pace(tempo(x.lauf)), '/km')), zahl('Puls', einheit(pulsVon(x.lauf), 'bpm')), zahl(`Bei Puls ${st.FORMPULS}`, einheit(pace(x.form), '/km'))]),
   el('p', { class: 'hinweis' }, punkte(x.lauf), ' ', schuhText(x.lauf), notizVon(x.lauf) && `, ${notizVon(x.lauf)}`)];
 
+/* Der Lauf kommt in die Mitte, im anderen Diagramm verschwindet die Auswahl. */
+function zeigeFormLauf(x, anderes) {
+  formWahl.lauf = x.lauf;
+  document.getElementById('formlauf').replaceChildren(...formLauf(x).flat());
+  document.querySelectorAll(`#${anderes} :is(.gewaehlt, .gleich)`).forEach((g) => g.classList.remove('gewaehlt', 'gleich'));
+}
+
+/* Die neueste Einheit, die es schon einmal gab, gegen das erste Mal. Ohne Wiederholung steht nur die neueste da. */
+function tempoZeile(art, tempo) {
+  const e = tempo.findLast((x) => x.art === art && x.erste) || tempo.findLast((x) => x.art === art);
+  return e && el('li', null, el('div', { class: 'zeile' }, el('b', null, TEMPOARTEN[art]), el('b', { class: 'km' }, ergebnisText(e))),
+    el('div', { class: 'zeile unten' }, el('span', null, `${e.art === 'test' ? '' : e.name + ', '}${datumKurz(e.datum)}`),
+      el('span', { class: e.erste && ergebnis(e) < ergebnis(e.erste) ? 'schneller' : null }, e.erste ? vergleich(e, e.erste) : 'noch kein Vergleich')));
+}
+
+/* Aufklappen, das beim Neuzeichnen offen bleibt */
+const klappe = (name, ...teile) => el('details', { open: formWahl.offen.has(name), ontoggle: (e) => formWahl.offen[e.target.open ? 'add' : 'delete'](name) }, el('summary', null, name), teile);
+const formListe = (liste, spalten) => el('ul', { class: 'liste formliste' }, [...liste].reverse().map((x) => el('li', null, el('a', { class: 'zeile', href: laufZiel(x.lauf) }, el('span', null, punkte(x.lauf), ' ', datumKurz(x.datum)), spalten(x)))));
+
 function formTeile() {
-  const l = formLaeufe(), genug = l.length >= 10;
+  const { locker: l, tempo: t, wahl } = formDaten(), genug = l.length >= 10;
   const neu = genug && st.mitte(l.slice(-5).map((x) => x.form)), alt = genug && st.mitte(l.slice(-10, -5).map((x) => x.form)), diff = Math.round(alt) - Math.round(neu);
   // Einzelne Läufe streuen um etwa 20 Sekunden, darunter ist ein Unterschied nicht zu deuten.
   const urteil = Math.abs(diff) < 20 ? 'Etwa gleich geblieben' : diff > 0 ? 'Schneller geworden' : 'Langsamer geworden';
   return [
-    rolle(3, { class: 'blatt b-tag plantag' }, el('div', { class: 'kopf' }, el('h1', null, 'Form'), el('span', null, 'Test')),
-      genug ? [el('p', { class: 'hinweis' }, `Tempo bei Puls ${st.FORMPULS}, letzte 5 lockere Läufe`), el('p', { class: 'gross' }, einheit(pace(neu), '/km')),
-        el('h2', { class: 'plantitel' }, urteil), el('p', null, `Die 5 lockeren Läufe davor: ${pace(alt)} /km.`, Math.abs(diff) < 20 && diff !== 0 && ` ${Math.abs(diff)} Sekunden Unterschied können Zufall sein.`)]
-        : el('p', { class: 'leer' }, `Dafür braucht es mindestens 10 lockere Läufe mit Puls. Bisher sind es ${l.length}.`),
-      el('details', null, el('summary', null, 'So wird gerechnet'), el('p', { class: 'hinweis' }, `Jeder lockere Lauf wird auf Puls ${st.FORMPULS} umgerechnet. Läufst du bei gleichem Puls schneller, wirst du fitter. Hitze, Kälte, Hügel, Schnee und müde Beine verschieben einzelne Läufe, deshalb zählt nur die Richtung über Wochen.`),
-        el('p', { class: 'hinweis' }, 'Nicht dabei sind Läufe unter 5 km, mit Puls über 160, langsamer als 7:15 /km und alles, was nach Notiz oder Plan Tempotraining war.')),
-      l.length > 0 && [el('h2', null, laeufeText(l.length) + ' gewertet'), el('ul', { class: 'liste formliste' }, [...l].reverse().map((x) => el('li', null, el('a', { class: 'zeile', href: laufZiel(x.lauf) },
-        el('span', null, punkte(x.lauf), ' ', datumKurz(x.datum)), el('span', null, `${pace(tempo(x.lauf))} bei ${pulsVon(x.lauf)}`), el('b', null, pace(x.form))))))]),
+    rolle(3, { class: 'blatt b-tag plantag' }, el('div', { class: 'kopf' }, el('h1', null, 'Form')),
+      el('h2', null, 'Lockere Läufe'),
+      genug ? [el('p', { class: 'gross' }, einheit(pace(neu), '/km'), el('small', null, ` bei Puls ${st.FORMPULS}`)), el('p', { class: 'urteil' }, urteil),
+        el('p', { class: 'hinweis' }, `Letzte 5 Läufe, die 5 davor ${pace(alt)} /km.`, Math.abs(diff) < 20 && diff !== 0 && ` ${Math.abs(diff)} Sekunden Unterschied können Zufall sein.`)]
+        : el('p', { class: 'hinweis' }, `Dafür braucht es mindestens 10 lockere Läufe mit Puls. Bisher sind es ${l.length}.`),
+      el('h2', null, 'Tempotraining'),
+      t.length ? el('ul', { class: 'liste arten' }, Object.keys(TEMPOARTEN).map((art) => tempoZeile(art, t)))
+        : el('p', { class: 'hinweis' }, 'Schreib die Einheit in die Notiz eines Laufs, zum Beispiel „3× 8 min @ 4:10“. Beim nächsten Mal siehst du hier, ob du schneller geworden bist.'),
+      l.length > 0 && klappe(`Lockere Läufe (${l.length})`, formListe(l, (x) => [el('span', null, `${pace(tempo(x.lauf))} bei ${pulsVon(x.lauf)}`), el('b', null, pace(x.form))])),
+      t.length > 0 && klappe(`Tempoeinheiten (${t.length})`, formListe(t, (x) => [el('span', null, x.name), el('b', null, x.zeit ? dauer(x.zeit) : pace(x.pace))])),
+      klappe('So wird gerechnet',
+        el('p', { class: 'hinweis' }, `Jeder lockere Lauf wird auf Puls ${st.FORMPULS} umgerechnet. Läufst du bei gleichem Puls schneller, wirst du fitter. Hitze, Kälte, Hügel, Schnee und müde Beine verschieben einzelne Läufe, deshalb zählt nur die Richtung über Wochen.`),
+        el('p', { class: 'hinweis' }, 'Nicht dabei sind Läufe unter 5 km, mit Puls über 160, langsamer als 7:15 /km und alles, was nach Notiz oder Plan Tempotraining war.'),
+        el('p', { class: 'hinweis' }, 'Das Tempotraining liest die App aus deinen Notizen, zum Beispiel „3× 8 min @ 4:10 (4:07)“, „5× 1000 m @ 3:55“, „20 min 4:12“ oder „5 km 19:23“. In Klammern steht, was du wirklich gelaufen bist, das zählt. Ab 6 Minuten am Stück ist es Schwelle, darunter sind es Intervalle. Langsamer als 4:40 /km zählt nicht.'),
+        el('p', { class: 'hinweis' }, `Verglichen wird immer dieselbe Einheit, oben mit dem ersten Mal${quer.matches ? ', beim Antippen im Diagramm mit dem Mal davor' : ''}.`))),
     el('div', { class: 'blatt b-woche b-form' }, el('div', { class: 'kopf' }, el('h1', null, 'Lockere Läufe'), el('span', null, 'Weiter oben ist besser')), el('div', { class: 'platz', id: 'platz-wolke' })),
     // Steht im Querformat in der Bildschirmmitte: Hier darf nichts seitlich scrollen, damit man die Seite wechseln kann.
-    l.length > 1 && el('div', { class: 'blatt b-formlauf', id: 'formlauf', 'aria-live': 'polite' }, formLauf(l.at(-1))),
-    genug && quer.matches && el('div', { class: 'band' }, el('div', { class: 'platz huegelplatz', id: 'platz-form' }))];
+    wahl && el('div', { class: 'blatt b-formlauf', id: 'formlauf', 'aria-live': 'polite' }, formLauf(wahl)),
+    t.length > 0 && quer.matches && el('div', { class: 'band' }, el('div', { class: 'platz huegelplatz', id: 'platz-tempo' }))];
 }
 
 function ansichtForm() { requestAnimationFrame(fuelleForm); return formTeile(); }
 
 function fuelleForm() {
-  const platz = document.getElementById('platz-wolke'), l = formLaeufe();
+  const platz = document.getElementById('platz-wolke'), { locker: l, wahl } = formDaten();
   if (!platz) return;
+  fuelleTempo();
   if (l.length < 2) { platz.replaceChildren(el('p', { class: 'leer' }, 'Noch zu wenige lockere Läufe mit Puls.')); return; }
   const tag = (iso) => Math.round(ausIso(iso).getTime() / 864e5), p = l.map((x) => ({ x: tag(x.datum), y: x.form, farbe: schuhFarbe(schuheVon(x.lauf)[0]), name: formText(x) }));
   // Wo wochenlang kein Lauf liegt, gibt es auch keine Linie.
@@ -1214,22 +1269,27 @@ function fuelleForm() {
   stelle(p.at(-1).x);
   const monate = st.monate(stand.laeufe, heute()).filter((m) => m.ab > l[0].datum).map((m) => [tag(m.ab), monatKurz(m.ab)]);
   platz.replaceChildren(wolke({ titel: `Tempo bei Puls ${st.FORMPULS} über die Zeit`, punkte: p, linie: kurve, achseX: monate, achseY: pace, breite: platz.clientWidth, hoehe: quer.matches ? platz.clientHeight : 300,
-    proTag: (platz.clientWidth - 46) / 30.4 / (quer.matches ? 6 : 4),
-    waehle: (i) => document.getElementById('formlauf').replaceChildren(...formLauf(l[i]).flat()) }));
+    proTag: (platz.clientWidth - 46) / 30.4 / (quer.matches ? 6 : 4), gewaehlt: l.findIndex((x) => x.lauf === wahl.lauf), waehle: (i) => zeigeFormLauf(l[i], 'platz-tempo') }));
+}
 
-  const band = document.getElementById('platz-form');
-  if (!band) return;
-  const nach = new Map();
-  for (const x of l) nach.set(x.datum.slice(0, 7), [...(nach.get(x.datum.slice(0, 7)) || []), x.form]);
-  // Monate ohne gewerteten Lauf bleiben als Lücke stehen.
-  const w = st.monate(stand.laeufe, heute()).filter((m) => m.ab.slice(0, 7) >= l[0].datum.slice(0, 7) && m.ab <= l.at(-1).datum)
-    .map(({ ab }) => { const f = nach.get(ab.slice(0, 7)) || []; return { ab, anzahl: f.length, form: f.length ? st.mitte(f) : null }; });
-  const langsam = Math.max(...w.map((x) => x.form)) + 25;
-  const karte = document.querySelector('.formseite .b-tag'), links = karte.offsetLeft + karte.offsetWidth + 4, rechts = 14;
+/* Tempotraining als Hügel, ein Gipfel je Einheit: je schneller, desto höher */
+function fuelleTempo() {
+  const platz = document.getElementById('platz-tempo');
+  if (!platz) return;
+  const { tempo: alle, wahl, art } = formDaten(), t = alle.filter((e) => e.art === art), e = t.map(ergebnis), langsam = Math.max(...e) + Math.max(6, (Math.max(...e) - Math.min(...e)) * 0.4);
+  const karte = document.querySelector('.formseite .b-tag'), links = karte.offsetLeft + karte.offsetWidth + 4, rechts = 14, frei = platz.clientWidth - links - rechts;
   const genau = el('span', { class: 'genau', 'aria-live': 'polite' }, 'Höher ist schneller');
-  band.replaceChildren(el('div', { class: 'dkopf' }, el('h2', null, `Tempo bei Puls ${st.FORMPULS} pro Monat`), genau),
-    huegel({ titel: 'Form pro Monat', hoehe: band.clientHeight, links, rechts, schritt: Math.max(46, (band.clientWidth - links - rechts) / Math.min(6, w.length)), zeige: (v) => pace(langsam - v),
-      werte: w.map((x) => ({ wert: x.form && langsam - x.form, name: monatKurz(x.ab) })), waehle: (i) => { genau.textContent = `${monatJahr(w[i].ab)}: ` + (w[i].form ? `${pace(w[i].form)} /km, ${laeufeText(w[i].anzahl)}` : 'kein lockerer Lauf mit Puls'); } }));
+  const arten = Object.keys(TEMPOARTEN).filter((a) => alle.some((x) => x.art === a));
+  platz.replaceChildren(el('div', { class: 'dkopf' }, el('h2', null, 'Tempotraining'), genau),
+    ...(arten.length < 2 ? [] : [el('div', { class: 'reiter' }, arten.map((a) => el('button', { 'aria-pressed': String(a === art), onclick: () => { formWahl.art = a; fuelleTempo(); } }, TEMPOARTEN[a])))]),
+    huegel({ titel: 'Tempotraining: ' + TEMPOARTEN[art], hoehe: platz.clientHeight, links, rechts, gewaehlt: t.findIndex((x) => x.lauf === wahl.lauf),
+      schritt: Math.max(Math.max(...t.map((x) => x.name.length)) * 7.5 + 14, 84, frei / Math.min(10, t.length)),
+      werte: t.map((x) => ({ wert: langsam - ergebnis(x), name: x.name, zeile: datumKurz(x.datum), gruppe: x.name })), zeige: (i) => (t[i].zeit ? dauer : pace)(ergebnis(t[i])),
+      waehle: (i) => {
+        const n = t.filter((x) => x.name === t[i].name).length;
+        genau.textContent = n > 1 ? `${t[i].name}: ${n} Mal, hell markiert` : 'Höher ist schneller';
+        zeigeFormLauf(t[i], 'platz-wolke');
+      } }));
 }
 
 /* ---------- Seiten zum Wischen ---------- */
