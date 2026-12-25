@@ -1,6 +1,6 @@
 /* Hält die App offline bereit. Sie startet immer aus dem eigenen Lager, eine neue Fassung wird im Hintergrund geholt. */
 // Kennung aus dem Inhalt aller Dateien. Ändert sie sich, holt sich die App die neue Fassung; `npm test` prüft sie.
-const LAGER = 'laufbuch-5b9183';
+const LAGER = 'laufbuch-c50a99';
 const DATEIEN = [
   './', 'css/app.css', 'css/designs.css', ...['morgen', 'nacht', 'abend', 'winter', 'kueste', 'wald'].map((n) => `css/szene-${n}.svg`), 'fonts/schibsted-grotesk.woff2', 'manifest.webmanifest', 'icons/icon.svg',
   'icons/morgen-192.png', 'icons/morgen-512.png', 'icons/morgen-voll-192.png', 'icons/morgen-voll-512.png',

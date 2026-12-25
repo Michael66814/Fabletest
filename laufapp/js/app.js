@@ -677,7 +677,7 @@ function ansichtUebersicht() {
   const gesamt = st.summe(l);
   return [
     el('div', { class: 'blatt b-laeufe' },
-      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), lupe(), el('a', { class: 'textknopf still', href: '#/plan', onclick: blaettern(1) }, 'Plan'), el('a', { class: 'textknopf still', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
+      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), lupe(), el('a', { class: 'textknopf still', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
       sicherungsHinweis(),
       da ? [el('div', { class: 'zahlen' }, zahl('Woche', seit(st.montag(h))), zahl('Monat', seit(h.slice(0, 7) + '-01')), zahl('Jahr', seit(h.slice(0, 4) + '-01-01'))),
         rolle(0, {}, kurzeLaufliste()), jahresTabelle(false), wochenDiagramm(142)]
