@@ -25,6 +25,12 @@ Wochen und Monate lassen sich zur Seite wischen, bis zum ersten Lauf. Antippen z
 ein Punkt öffnet seinen Lauf, ein Schuh die Liste seiner Läufe samt „Bearbeiten“.
 Dort lässt sich ein Schuh auch ausmustern. „Alle“ zeigt aktive und ausgemusterte Schuhe getrennt. Im Hochformat wechselt man über das Menü unten.
 
+## Designs
+
+Ein Tipp auf die Sonne (nachts auf den Mond) öffnet das Designmenü, im Hochformat steht es unter „Daten“: Morgen, Nacht, Abend,
+Winter, Küste und Wald. Die Wahl liegt bei den Einstellungen und damit in der Sicherung. Farben stehen in `css/designs.css`, die
+Hintergrundbilder daneben. Ein neues Design braucht dort einen Abschnitt, ein Bild (1333 × 728) und einen Namen in `DESIGNS` in `js/app.js`.
+
 ## Läufe eintragen und finden
 
 Die Zeit geht mit Doppelpunkt oder Komma (`52:30` oder `52,30`). Werte, die nach einem Tippfehler aussehen, speichert die

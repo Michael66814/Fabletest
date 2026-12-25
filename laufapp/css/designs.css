@@ -1,0 +1,61 @@
+/* Farben und Hintergrundbild der Designs. Morgen ist die Grundlage, die anderen nennen nur, was anders ist.
+   data-design steht an der Seite und im Menü an jedem Vorschaubild, deshalb fängt jedes Mal alles von vorn an.
+   --sonne: Mitte und Radius im Bild (1333 × 728), dort öffnet ein Tipp das Menü. --ausschnitt: was das Vorschaubild zeigt. */
+:root, [data-design] {
+  color-scheme: light;
+  --himmel: #a9d0ec; --szene: url(szene-morgen.svg); --sonne: 760 560 44; --ausschnitt: 53%;
+  --grund: #f7fafa; --flaeche: #ffffff; --blatt: rgb(255 255 255 / .88); --blatt-dicht: rgb(255 255 255 / .94);
+  --text: #15302f; --leise: #536b6b; --linie: #cfdedb; --akzent: #0b7a5b; --auf-akzent: #ffffff; --voll: #b3261e;
+  --zart: #e3f1ec; --gewaehlt: #dcebe7; --warm: #ffe2c6; --warm-text: #7a3a06; --warm-knopf: #ffffff; --warm-knopf-text: #7a3a06;
+  --saeule: #a9cbc3; --saeule-wahl: #5f9d8f; --tagespunkt: #b7c8c6; --monatskopf: #f6fafb; --schiene: #dfe9e7;
+  /* Hügel aus Daten, davor Text auf dem Hintergrundbild */
+  --hang-oben: #2f7f73; --hang-unten: #175a50; --gipfel: #ffffff; --gipfel-wahl: #ffd98a; --gipfel-wert: #10302c; --gipfel-hof: transparent; --gipfel-name: #e3f4ef;
+  --band-text: #36504f; --seitenpunkt: rgb(255 255 255 / .45); --seitenpunkt-an: #ffffff;
+  /* Schuhfarben: Gespeichert ist immer der Ton aus dem Namen. */
+  --schuh-0b7a5b: #0b7a5b; --schuh-6aa31a: #6aa31a; --schuh-0fa3b1: #0fa3b1; --schuh-1c7ed6: #1c7ed6; --schuh-6a4be0: #6a4be0; --schuh-c2307a: #c2307a; --schuh-d6336c: #d6336c;
+  --schuh-d92d20: #d92d20; --schuh-f0702a: #f0702a; --schuh-e0a800: #e0a800; --schuh-a67c00: #a67c00; --schuh-8d5524: #8d5524; --schuh-37474f: #37474f;
+}
+[data-design=nacht] {
+  color-scheme: dark;
+  --himmel: #0a1330; --szene: url(szene-nacht.svg); --sonne: 838 522 25; --ausschnitt: 59.5%;
+  --grund: #141e42; --flaeche: #1a2650; --blatt: rgb(18 27 58 / .92); --blatt-dicht: rgb(15 23 51 / .94);
+  --text: #ecf0ff; --leise: #a9b6dc; --linie: #33426f; --akzent: #ffd166; --auf-akzent: #1b2145; --voll: #ff7b6b;
+  --zart: #263565; --gewaehlt: #2d3d74; --warm: #4b3a2a; --warm-text: #ffcf9a; --warm-knopf: #ffd166; --warm-knopf-text: #1b2145;
+  --saeule: #41528d; --saeule-wahl: #6f82c4; --tagespunkt: #465790; --monatskopf: #121b3b; --schiene: #2b3966;
+  --hang-oben: #141d42; --hang-unten: #0a1029; --gipfel: #ffd166; --gipfel-wahl: #ffffff; --gipfel-wert: #f4f6ff; --gipfel-name: #b9c6ee; --band-text: #c4cff0;
+  --schuh-0b7a5b: #3ecb9c; --schuh-6aa31a: #9bd34a; --schuh-0fa3b1: #3fd0dc; --schuh-1c7ed6: #5eb0ff; --schuh-6a4be0: #a08cff; --schuh-c2307a: #ff79b5; --schuh-d6336c: #ff7fa6;
+  --schuh-d92d20: #ff7468; --schuh-f0702a: #ff9455; --schuh-e0a800: #ffd24a; --schuh-a67c00: #d9ae3c; --schuh-8d5524: #cf9460; --schuh-37474f: #a9bcc8;
+}
+[data-design=abend] {
+  --himmel: #6c5fae; --szene: url(szene-abend.svg); --sonne: 790 564 47; --ausschnitt: 57%;
+  --grund: #fff8fa; --blatt: rgb(255 250 252 / .9); --blatt-dicht: rgb(255 251 252 / .95);
+  --text: #2c1a3a; --leise: #6f5a7b; --linie: #ead6e4; --akzent: #7c2f86;
+  --zart: #f6e4f1; --gewaehlt: #f0d9ea; --warm: #ffe1b8; --warm-text: #6d3403; --warm-knopf-text: #6d3403;
+  --saeule: #dcbfdb; --saeule-wahl: #b07fb5; --tagespunkt: #d3bfd0; --monatskopf: #fdf6f9; --schiene: #eee0ea;
+  --hang-oben: #5d3a78; --hang-unten: #35204f; --gipfel: #ffe2a6; --gipfel-wahl: #ffd166; --gipfel-wert: #2a1436; --gipfel-name: #f3dcf0; --band-text: #4c2a52;
+}
+[data-design=winter] {
+  --himmel: #9fbfd9; --szene: url(szene-winter.svg); --sonne: 700 520 28; --ausschnitt: 57%;
+  --grund: #f4f8fb; --blatt: rgb(255 255 255 / .9); --blatt-dicht: rgb(255 255 255 / .95);
+  --text: #13293d; --leise: #516a80; --linie: #d0dde8; --akzent: #1f5f96;
+  --zart: #e4eff8; --gewaehlt: #d5e5f2; --warm: #ffe0d1; --warm-text: #7a2f10; --warm-knopf-text: #7a2f10;
+  --saeule: #b5cee3; --saeule-wahl: #6d9cc4; --tagespunkt: #bccbd8; --monatskopf: #f7fafc; --schiene: #e0e9f0;
+  --hang-oben: #ffffff; --hang-unten: #dbe7f1; --gipfel: #e8562a; --gipfel-wahl: #1f5f96; --gipfel-wert: #13293d; --gipfel-hof: rgb(223 233 242 / .85); --gipfel-name: #39536b;
+  --band-text: #2f4a61; --seitenpunkt: #a9bfd1; --seitenpunkt-an: #13293d;
+}
+[data-design=kueste] {
+  --himmel: #6fbfe0; --szene: url(szene-kueste.svg); --sonne: 792 532 34; --ausschnitt: 89.5%;
+  --grund: #f5fbfb; --blatt: rgb(255 255 255 / .9); --blatt-dicht: rgb(255 255 255 / .95);
+  --text: #0e2f3b; --leise: #4b6a75; --linie: #cbe0e4; --akzent: #0b6a8a;
+  --zart: #def1f3; --gewaehlt: #cfe8ec; --warm: #ffe4bd; --warm-text: #6a3a05; --warm-knopf-text: #6a3a05;
+  --saeule: #a6d2da; --saeule-wahl: #579fb0; --tagespunkt: #b4cbd0; --monatskopf: #f6fbfb; --schiene: #dcebed;
+  --hang-oben: #13809c; --hang-unten: #084f6b; --gipfel-wert: #0b2b36; --gipfel-name: #dcf3f6; --band-text: #254b58;
+}
+[data-design=wald] {
+  --himmel: #aec7c0; --szene: url(szene-wald.svg); --sonne: 770 532 30; --ausschnitt: 53%;
+  --grund: #f6faf5; --blatt: rgb(255 255 253 / .9); --blatt-dicht: rgb(255 255 253 / .95);
+  --text: #1b2f24; --leise: #54695c; --linie: #d3dfd3; --akzent: #a8480f;
+  --zart: #e6f0e3; --gewaehlt: #d9e7d6; --warm: #ffe3c2; --warm-text: #6d3403; --warm-knopf-text: #6d3403;
+  --saeule: #b9cfb4; --saeule-wahl: #7fa37b; --tagespunkt: #bccabb; --monatskopf: #f8fbf6; --schiene: #dfe9dd;
+  --hang-oben: #2f6049; --hang-unten: #17392b; --gipfel: #ffd9a0; --gipfel-wahl: #ffb35c; --gipfel-wert: #13281c; --gipfel-hof: rgb(214 225 208 / .8); --gipfel-name: #dcebdc; --band-text: #33493b;
+}

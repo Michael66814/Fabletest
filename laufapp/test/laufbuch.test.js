@@ -309,7 +309,7 @@ test('sw.js kennt alle Dateien und trägt die Kennung ihres Inhalts', () => {
   const wurzel = new URL('../', import.meta.url), sw = readFileSync(new URL('sw.js', wurzel), 'utf8');
   const [, liste] = /const DATEIEN = (\[[\s\S]*?\]);/.exec(sw);
   const dateien = new Function(`return ${liste}`)().map((d) => (d === './' ? 'index.html' : d)).sort();
-  for (const n of readdirSync(new URL('js/', wurzel))) assert.ok(dateien.includes('js/' + n), `js/${n} fehlt in sw.js`);
+  for (const ordner of ['js/', 'css/']) for (const n of readdirSync(new URL(ordner, wurzel))) assert.ok(dateien.includes(ordner + n), `${ordner}${n} fehlt in sw.js`);
   const h = createHash('sha256');
   for (const d of dateien) h.update(d).update(readFileSync(new URL(d, wurzel)));
   assert.equal(/'laufbuch-(\w+)'/.exec(sw)[1], h.digest('hex').slice(0, 6), 'Kennung in sw.js anpassen (LAGER)');

@@ -56,7 +56,7 @@ export function huegel({ titel, werte, hoehe: H, schritt, links, rechts, waehle,
   }
   const g = svg('svg', { width: B, height: H, viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': titel },
     svg('defs', null, svg('linearGradient', { id: 'hang', x1: 0, y1: 0, x2: 0, y2: 1 },
-      svg('stop', { offset: 0, 'stop-color': '#2f7f73' }), svg('stop', { offset: 1, 'stop-color': '#175a50' }))),
+      svg('stop', { offset: 0, 'stop-color': 'var(--hang-oben)' }), svg('stop', { offset: 1, 'stop-color': 'var(--hang-unten)' }))),
     svg('path', { d: `${d}V${H}H${-schritt}Z`, fill: 'url(#hang)' }));
   const markiere = (i) => gruppen.forEach((a, j) => {
     a.classList.toggle('gewaehlt', i === j);
@@ -98,7 +98,7 @@ export function punktejahr({ monate, punkte, heute, breite: B, hoehe, zurueck = 
   });
   const fuellung = (farben) => {
     if (farben.length === 1) return farben[0];
-    const id = 'mix' + farben.join('').replaceAll('#', '-');
+    const id = 'mix' + farben.join('').replace(/\W/g, '');
     if (!g.querySelector('#' + id)) g.append(svg('linearGradient', { id }, farben.flatMap((f, i) =>
       [i, i + 1].map((k) => svg('stop', { offset: k / farben.length, 'stop-color': f })))));
     return `url(#${id})`;
@@ -116,14 +116,16 @@ export function punktejahr({ monate, punkte, heute, breite: B, hoehe, zurueck = 
     (B < 360 ? [1, 10, 20, 31] : [1, 5, 10, 15, 20, 25, 31]).map((t) => text('tagname', x(t), FUSS - 5, t + '.')),
     svg('text', { class: 'tagname', x: B, y: FUSS - 5, 'text-anchor': 'end' }, 'km'));
   const weit = (monate.length - 12) * z;
+  // Abgerundet: Steht der Ausschnitt einen Bruchteil hinter dem Ende, bleibt der nächste Wisch zur Seite hier hängen.
+  const oben = (n) => Math.max(0, Math.floor(weit - n * z));
   const fenster = el('div', { class: 'jahrfenster', tabindex: 0, role: 'group', 'aria-label': 'Dein Jahr, nach oben scrollen für ältere Monate',
     stil: { height: z * 12 + 'px' }, onscroll: () => gescrollt((weit - fenster.scrollTop) / z) }, g);
   // Nach dem Wischen auf ganzen Monaten stehen bleiben
   fenster.addEventListener('scrollend', () => {
-    const ziel = Math.max(0, weit - Math.round((weit - fenster.scrollTop) / z) * z);
+    const ziel = oben(Math.round((weit - fenster.scrollTop) / z));
     if (Math.abs(ziel - fenster.scrollTop) > 1) fenster.scrollTo({ top: ziel, behavior: 'smooth' });
   });
-  requestAnimationFrame(() => { fenster.scrollTop = weit - zurueck * z; });
+  requestAnimationFrame(() => { fenster.scrollTop = oben(zurueck); });
   return [fenster, fuss];
 }
 

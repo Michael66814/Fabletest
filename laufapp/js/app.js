@@ -21,6 +21,7 @@ async function laden() {
   stand.reihe = st.schuhReihe(schuhe, laeufe);
   stand.einst = Object.fromEntries(einst.map((e) => [e.id, e.wert]));
   formWahl.lauf = formWahl.art = null;
+  zeigeDesign(stand.einst.design || 'morgen'); // aus design.js
 }
 
 async function speichern(tun) {
@@ -58,7 +59,9 @@ const FARBEN = ['#0b7a5b', '#6a4be0', '#f0702a', '#1c7ed6', '#c2307a', '#a67c00'
 const WAHLFARBEN = { '#0b7a5b': 'Grün', '#6aa31a': 'Hellgrün', '#0fa3b1': 'Türkis', '#1c7ed6': 'Blau', '#6a4be0': 'Violett', '#c2307a': 'Pink',
   '#d92d20': 'Rot', '#f0702a': 'Orange', '#e0a800': 'Gelb', '#a67c00': 'Ocker', '#8d5524': 'Braun', '#37474f': 'Dunkelgrau' };
 // Ohne eigene Wahl bekommt jeder Schuh eine Farbe nach der Reihenfolge des ersten Laufs.
-const schuhFarbe = (id) => { const i = stand.reihe.indexOf(id), eigene = stand.schuhe.find((s) => s.id === id)?.farbe; return eigene || (i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]); };
+const schuhTon = (id) => { const i = stand.reihe.indexOf(id), eigene = stand.schuhe.find((s) => s.id === id)?.farbe; return eigene || (i < 0 ? '#8a9a9a' : FARBEN[i % FARBEN.length]); };
+const imDesign = (ton) => `var(--schuh-${ton.slice(1)}, ${ton})`; // dunkle Designs zeigen hellere Töne, siehe designs.css
+const schuhFarbe = (id) => imDesign(schuhTon(id));
 const punkt = (id) => el('i', { class: 'farbe', stil: { background: schuhFarbe(id) } });
 const schuheVon = (l) => [...new Set((l.teile || [l]).map((t) => (schuhName(t.schuhId) ? t.schuhId : null)))];
 /* Farbpunkt eines Laufs, nach Schuhen geteilt */
@@ -462,16 +465,16 @@ function ansichtSchuhFormular(id) {
     grenze: el('input', { type: 'number', min: 0, max: 20000, inputmode: 'numeric', value: alt ? alt.grenzeKm || '' : 800 }),
     standard: el('input', { type: 'checkbox', checked: alt ? stand.einst.schuh === alt.id : !stand.schuhe.length })
   };
-  let farbe = alt ? schuhFarbe(alt.id) : FARBEN[stand.schuhe.length % FARBEN.length];
+  let farbe = alt ? schuhTon(alt.id) : FARBEN[stand.schuhe.length % FARBEN.length];
   const doppelt = el('small', { 'aria-live': 'polite' });
   const farbeWaehlen = (x) => {
     farbe = x;
-    const andere = stand.schuhe.filter((s) => s.id !== alt?.id && schuhFarbe(s.id) === x).map((s) => s.name);
+    const andere = stand.schuhe.filter((s) => s.id !== alt?.id && schuhTon(s.id) === x).map((s) => s.name);
     doppelt.textContent = andere.length ? `Diese Farbe hat auch ${andere.join(' und ')}.` : '';
   };
   farbeWaehlen(farbe);
   const farben = el('fieldset', { class: 'feld farbwahl' }, el('legend', null, 'Farbe'), el('div', null, [...new Set([...Object.keys(WAHLFARBEN), farbe])].map((x) =>
-    el('label', { title: WAHLFARBEN[x] || 'Bisherige Farbe' }, el('input', { type: 'radio', name: 'farbe', value: x, checked: x === farbe, 'aria-label': WAHLFARBEN[x] || 'Bisherige Farbe', onchange: () => farbeWaehlen(x) }), el('i', { stil: { background: x } })))), doppelt);
+    el('label', { title: WAHLFARBEN[x] || 'Bisherige Farbe' }, el('input', { type: 'radio', name: 'farbe', value: x, checked: x === farbe, 'aria-label': WAHLFARBEN[x] || 'Bisherige Farbe', onchange: () => farbeWaehlen(x) }), el('i', { stil: { background: imDesign(x) } })))), doppelt);
   const ablegen = (weg) => sicher(async () => {
     const name = f.name.value.trim().replace(/\s+/g, ' ');
     if (!name) throw new Error('Der Schuh braucht einen Namen.');
@@ -560,7 +563,10 @@ function ansichtDaten() {
       el('p', { class: 'hinweis' }, stand.einst.gesichert ? `Letzte Sicherung: ${datum(stand.einst.gesichert)}` : 'Noch keine Sicherung gespeichert.'),
       el('button', { class: 'knopf breit', onclick: sichern }, 'Sicherung herunterladen'),
       wieder, el('label', { class: 'knopf leise breit', for: 'wieder' }, 'Sicherung einspielen')),
-    el('p', { class: 'hinweis' }, 'In der Sicherung stehen auch deine Strecken. Gib sie nicht weiter.'), fassung];
+    el('p', { class: 'hinweis' }, 'In der Sicherung stehen auch deine Strecken. Gib sie nicht weiter.'),
+    el('section', null, el('h2', null, 'Design'),
+      el('p', null, 'Im Querformat öffnet auch ein Tipp auf die Sonne oder den Mond das Menü.'),
+      el('button', { class: 'knopf leise breit', onclick: designMenue }, 'Design wählen')), fassung];
 }
 
 function ansichtPruefen() {
@@ -1287,10 +1293,49 @@ function fuelleTempo() {
       werte: t.map((x) => ({ wert: langsam - ergebnis(x), name: x.name, zeile: datumKurz(x.datum), gruppe: x.name })), zeige: (i) => (t[i].zeit ? dauer : pace)(ergebnis(t[i])),
       waehle: (i) => {
         const n = t.filter((x) => x.name === t[i].name).length;
-        genau.textContent = n > 1 ? `${t[i].name}: ${n} Mal, hell markiert` : 'Höher ist schneller';
+        genau.textContent = n > 1 ? `${t[i].name}: ${n} Mal, alle markiert` : 'Höher ist schneller';
         zeigeFormLauf(t[i], 'platz-wolke');
       } }));
 }
+
+/* ---------- Designs ---------- */
+
+const DESIGNS = { morgen: 'Morgen', nacht: 'Nacht', abend: 'Abend', winter: 'Winter', kueste: 'Küste', wald: 'Wald' };
+
+/* Kleines Abbild der App, liegt im Menü über dem Hintergrundbild des Designs */
+const vorschau = (id) => svg('svg', { viewBox: '0 0 392 212', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' },
+  svg('linearGradient', { id: 'hang-' + id, x1: 0, y1: 0, x2: 0, y2: 1 }, svg('stop', { offset: 0, 'stop-color': 'var(--hang-oben)' }), svg('stop', { offset: 1, 'stop-color': 'var(--hang-unten)' })),
+  svg('path', { fill: `url(#hang-${id})`, d: 'M-40 186C-3 186 -3 178 34 178C76 178 76 158 118 158C160 158 160 190 202 190C249 190 249 144 296 144C359 144 359 176 422 176V212H-40Z' }),
+  [[34, 178], [118, 158], [202, 190], [296, 144]].map(([cx, cy]) => svg('circle', { cx, cy, r: 5, fill: 'var(--gipfel)' })),
+  svg('rect', { x: 18, y: 16, width: 110, height: 112, rx: 13, fill: 'var(--blatt-dicht)' }),
+  svg('rect', { x: 31, y: 29, width: 44, height: 9, rx: 4.5, fill: 'var(--text)' }), svg('rect', { x: 88, y: 26, width: 28, height: 15, rx: 6, fill: 'var(--akzent)' }),
+  FARBEN.slice(0, 3).map((ton, i) => [svg('circle', { cx: 37, cy: 60 + i * 22, r: 6, fill: imDesign(ton) }), svg('rect', { x: 51, y: 56 + i * 22, width: [62, 48, 56][i], height: 8, rx: 4, fill: 'var(--text)', 'fill-opacity': 0.32 })]));
+
+function designMenue() {
+  const knoepfe = Object.entries(DESIGNS).map(([id, name]) => el('button', { onclick: sicher(async () => {
+    zeigeDesign(id);
+    markiere();
+    await db.aendern((a) => a.setze('einstellungen', { id: 'design', wert: id }));
+    stand.einst.design = id;
+  }) }, el('span', { class: 'bild', 'data-design': id }, vorschau(id)), name));
+  const markiere = () => knoepfe.forEach((k, i) => k.setAttribute('aria-pressed', String(Object.keys(DESIGNS)[i] === document.documentElement.dataset.design)));
+  markiere();
+  const d = el('dialog', { class: 'designwahl', 'aria-label': 'Design', onclose: () => d.remove(), onclick: (e) => { if (e.target === d) d.close(); } }, // auch ein Tipp daneben schließt
+    el('div', null, el('div', { class: 'kopf' }, el('h2', null, 'Design'), el('button', { class: 'knopf klein', onclick: () => d.close() }, 'Fertig')), el('div', { class: 'designs' }, knoepfe)));
+  document.body.append(d);
+  d.showModal();
+}
+
+/* Ein Tipp auf die Sonne oder den Mond im Hintergrund öffnet das Menü. Als eigenes Element darüber würde sie das Wischen stören. */
+document.addEventListener('click', (e) => {
+  if (!inhalt.classList.contains('seiten') || e.target.closest('.blatt, .reiter, dialog')) return;
+  const [x, y, r] = getComputedStyle(document.documentElement).getPropertyValue('--sonne').trim().split(/\s+/).map(Number);
+  const f = Math.max(innerWidth / 1333, innerHeight / 728); // so groß steht das Bild auf dem Schirm, unten in der Mitte
+  if (Math.hypot(e.clientX - innerWidth / 2 - (x - 666.5) * f, e.clientY - innerHeight - (y - 728) * f) > Math.max(40, r * f)) return;
+  if (document.elementsFromPoint(e.clientX, e.clientY).some((t) => t.matches('.huegelplatz path, .gipfel text, .gipfel circle'))) return; // Hügel oder Zahl davor: Der Monat ist gemeint.
+  e.stopPropagation();
+  designMenue();
+}, true);
 
 /* ---------- Seiten zum Wischen ---------- */
 

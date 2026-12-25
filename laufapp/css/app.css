@@ -1,17 +1,11 @@
 @font-face { font-family: Schibsted; src: url(../fonts/schibsted-grotesk.woff2) format('woff2'); font-weight: 400 900; font-display: swap; }
-:root {
-  color-scheme: light;
-  --grund: #f7fafa; --flaeche: #ffffff; --linie: #cfdedb; --text: #15302f; --leise: #536b6b; --blatt: rgb(255 255 255 / .88);
-  --akzent: #0b7a5b; --auf-akzent: #ffffff; --achtung: #fbeccb; --achtung-text: #5a3d00; --voll: #b3261e;
-}
+/* Farben und Hintergrundbild stehen in designs.css. */
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; background: #a9d0ec; }
+html { -webkit-text-size-adjust: 100%; background: var(--himmel); }
 body { margin: 0; color: var(--text); font: 16px/1.45 Schibsted, system-ui, Roboto, sans-serif; }
-/* Morgenhimmel mit Sonne und Hügeln, bleibt beim Scrollen stehen */
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; background:
-  url(huegel.svg) 0 100% / 100% 200px no-repeat,
-  radial-gradient(circle at 57% calc(100% - 168px), #fff6d8 0 44px, transparent 45px),
-  linear-gradient(#a9d0ec, #d9e6ee 45%, #ffe3c4 68%, #ffd3a6 80%); }
+/* Himmel mit Sonne und Landschaft, bleibt beim Scrollen stehen */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--szene) 50% 100% / cover no-repeat; }
+@media (orientation: portrait) { body::before { background-position-x: 57%; } } /* sonst schneidet der Rand den Mond ab */
 main { max-width: 620px; margin: calc(10px + env(safe-area-inset-top)) auto calc(84px + env(safe-area-inset-bottom)); width: calc(100% - 20px); padding: 18px 16px; border-radius: 18px; background: var(--blatt); }
 /* Solange noch nichts geladen ist: Logo in der Mitte, passend zum Startbild von Android */
 main:empty { position: fixed; inset: 0; width: 160px; height: 160px; margin: auto; padding: 0; background: url(../icons/icon.svg) 50% / contain no-repeat; }
@@ -57,7 +51,7 @@ ul.liste { list-style: none; margin: 0; padding: 0; }
 .lauf .kurznotiz { margin-top: -6px; }
 .suche { margin-bottom: 12px; }
 .suche ~ div .kurznotiz { -webkit-line-clamp: none; font-size: .9rem; }
-mark { padding: 0 .12em; border-radius: 4px; background: #ffd98a; color: inherit; }
+mark { padding: 0 .12em; border-radius: 4px; background: #ffd98a; color: #4a3200; }
 .lupe { display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin-right: auto; color: var(--text); }
 .lupe svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; }
 .notizliste { list-style: none; margin: 16px 0 0; padding: 0; }
@@ -100,7 +94,7 @@ details { margin: 8px 0; }
 summary { padding: 10px 0; cursor: pointer; font-weight: 600; font-size: .95rem; }
 ol { padding-left: 22px; }
 li { margin-bottom: 4px; }
-.achtung { background: var(--achtung); color: var(--achtung-text); border-radius: 12px; padding: 12px 14px; margin: 14px 0; font-size: .92rem; overflow-wrap: anywhere; }
+.achtung { background: var(--warm); color: var(--warm-text); border-radius: 12px; padding: 12px 14px; margin: 14px 0; font-size: .92rem; overflow-wrap: anywhere; }
 .achtung ul { margin: 6px 0 0; padding-left: 20px; }
 
 table { width: 100%; border-collapse: collapse; font-size: .92rem; }
@@ -124,8 +118,8 @@ td:last-child { overflow-wrap: anywhere; }
 .saeule, .gipfel { cursor: pointer; }
 /* Android legt beim Antippen kurz ein blaues Rechteck über die Stelle. In Diagrammen stört das. */
 .wisch, .punktejahr { -webkit-tap-highlight-color: transparent; }
-.saeule .balken { fill: #a9cbc3; }
-.saeule.gewaehlt .balken { fill: #5f9d8f; }
+.saeule .balken { fill: var(--saeule); }
+.saeule.gewaehlt .balken { fill: var(--saeule-wahl); }
 .saeule.jetzt .balken { fill: var(--akzent); }
 .saeule text { font-size: 12.5px; fill: var(--leise); }
 .saeule.jetzt text, .saeule.gewaehlt text { fill: var(--text); font-weight: 700; }
@@ -139,7 +133,7 @@ td:last-child { overflow-wrap: anywhere; }
 .punktejahr .monatsname.jetzt { font-weight: 750; }
 .punktejahr .summe { font-size: 15px; font-weight: 700; }
 .punktejahr .tagname { font-size: 13px; fill: var(--leise); }
-.tagespunkt { fill: #b7c8c6; }
+.tagespunkt { fill: var(--tagespunkt); }
 .heute { fill: none; stroke: var(--text); stroke-width: 1.6; }
 .laufpunkt { fill-opacity: .9; }
 .farbe { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
@@ -186,14 +180,14 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .uebungen td { padding: 5px 0; vertical-align: top; }
 .uebungen td:last-child { text-align: right; padding-left: 10px; white-space: nowrap; overflow-wrap: normal; font-weight: 600; }
 .infos td:last-child { white-space: normal; font-weight: 400; }
-.gelaufen { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: #e3f1ec; text-decoration: none; font-weight: 600; }
+.gelaufen { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: var(--zart); text-decoration: none; font-weight: 600; }
 .gelaufen span { margin-left: auto; font-weight: 450; color: var(--leise); }
 .morgen { border-top: 1px solid var(--linie); padding-top: 10px; }
-.hart { display: inline-block; padding: 1px 7px; border-radius: 8px; background: #ffe2c6; color: #7a3a06; font-size: .72rem; font-weight: 650; letter-spacing: 0; vertical-align: .15em; }
+.hart { display: inline-block; padding: 1px 7px; border-radius: 8px; background: var(--warm); color: var(--warm-text); font-size: .72rem; font-weight: 650; letter-spacing: 0; vertical-align: .15em; }
 .reiter { display: flex; gap: 4px; }
 .reiter button, .blaettern button { border: 0; background: none; font: inherit; color: var(--leise); cursor: pointer; border-radius: 10px; }
 .reiter button { padding: 7px 10px; font-size: .9rem; font-weight: 600; white-space: nowrap; }
-.reiter [aria-pressed=true] { background: #dcebe7; color: var(--text); }
+.reiter [aria-pressed=true] { background: var(--gewaehlt); color: var(--text); }
 .blaettern { display: flex; align-items: center; }
 .blaettern button { width: 40px; height: 38px; font-size: 1.5rem; line-height: 1; color: var(--akzent); }
 .blaettern button:disabled { color: var(--linie); }
@@ -206,12 +200,12 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .plantagzeile .kurz { grid-column: 2 / -1; font-size: .82em; line-height: 1.3; color: var(--leise); }
 .plantagzeile .pkm { text-align: right; white-space: nowrap; font-weight: 700; }
 .plantagzeile .ist { display: block; font-size: .8em; font-weight: 600; color: var(--akzent); }
-.plantagzeile.heutig { background: #e3f1ec; border-radius: 10px; }
+.plantagzeile.heutig { background: var(--zart); border-radius: 10px; }
 .plantagzeile.offen { box-shadow: inset 0 0 0 2px var(--akzent); border-radius: 10px; }
 .planliste { list-style: none; margin: 0 0 14px; padding: 0; }
 .planliste li { margin: 0; }
-.erinnerung { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 8px; padding: 5px 6px 5px 12px; border-radius: 12px; background: #ffe2c6; color: #5f2d05; font-size: .88em; }
-.erinnerung button { min-height: 34px; padding: 4px 12px; border: 0; border-radius: 9px; background: #fff; color: #5f2d05; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.erinnerung { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 8px; padding: 5px 6px 5px 12px; border-radius: 12px; background: var(--warm); color: var(--warm-text); font-size: .88em; }
+.erinnerung button { min-height: 34px; padding: 4px 12px; border: 0; border-radius: 9px; background: var(--warm-knopf); color: var(--warm-knopf-text); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .abhaken { margin: 0 0 12px; }
 .feld .neben { display: inline; margin: 0 0 0 6px; }
 .mehr { margin: 0 0 10px; }
@@ -227,16 +221,16 @@ fieldset.feld { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .farbwahl label { position: relative; width: 48px; height: 48px; cursor: pointer; }
 .farbwahl input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .farbwahl i { display: block; width: 36px; height: 36px; margin: 6px; border-radius: 50%; }
-.farbwahl input:checked + i { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--text); }
+.farbwahl input:checked + i { box-shadow: 0 0 0 3px var(--flaeche), 0 0 0 6px var(--text); }
 .farbwahl input:focus-visible + i { outline: 3px solid var(--akzent); outline-offset: 7px; }
-.warnung:not(.knopf) { color: #8a3d00; font-weight: 650; }
+.warnung:not(.knopf) { color: var(--warm-text); font-weight: 650; }
 .textlink { padding: 2px 4px; border: 0; background: none; color: var(--akzent); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
 .planwoche { position: relative; }
 .planwoche button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-x pan-y; }
 .planwoche.zieht li { transition: transform .16s; }
 .planwoche li.gezogen { position: relative; z-index: 2; transition: none; }
-.planwoche li.gezogen .plantagzeile { background: #fff; border-radius: 12px; border-color: transparent; box-shadow: 0 6px 20px rgb(21 48 47 / .28); }
-.planwoche li.gepaart .plantagzeile { background: #d5ece4; border-radius: 12px; border-color: transparent; box-shadow: inset 0 0 0 2px var(--akzent); }
+.planwoche li.gezogen .plantagzeile { background: var(--flaeche); border-radius: 12px; border-color: transparent; box-shadow: 0 6px 20px rgb(21 48 47 / .28); }
+.planwoche li.gepaart .plantagzeile { background: var(--gewaehlt); border-radius: 12px; border-color: transparent; box-shadow: inset 0 0 0 2px var(--akzent); }
 .plantag .teil + .teil { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linie); }
 .planzeile { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; margin-bottom: 6px; }
 .planzeile .hinweis { margin: 0; }
@@ -257,7 +251,7 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
 .tage { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .tage button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; min-height: 74px; padding: 8px 4px; border: 1px solid var(--linie); border-radius: 12px; background: var(--flaeche); color: var(--text); font: inherit; font-size: .9rem; line-height: 1.2; cursor: pointer; }
 .tage small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; margin-top: 3px; font-size: .72rem; overflow-wrap: anywhere; hyphens: auto; text-align: center; color: var(--leise); }
-.tage [aria-pressed=true] { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.tage [aria-pressed=true] { background: var(--akzent); border-color: var(--akzent); color: var(--auf-akzent); }
 .tage [aria-pressed=true] small { color: inherit; }
 @media (max-width: 560px) {
   .menue .paar { grid-template-columns: 1fr; gap: 0; }
@@ -281,12 +275,28 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
 .wolke .wisch { flex: 1; min-width: 0; margin: 0; padding: 0; }
 .wolke .gitter { stroke: var(--linie); }
 .wolke .achse { font-size: 13px; fill: var(--leise); }
-.wolke .verlauf { fill: none; stroke: #0b7a5b; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
+.wolke .verlauf { fill: none; stroke: var(--akzent); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
 .wolke .laufwahl { cursor: pointer; }
 .wolke .treffer { fill: transparent; }
 .wolke .gewaehlt .ort { stroke: var(--text); stroke-width: 2.5; }
 .b-woche .kopf { flex-wrap: wrap; gap: 4px 12px; margin-top: 18px; }
 .punkte { display: none; }
+
+/* Designmenü: Dahinter bleibt die App zu sehen, sie wechselt beim Antippen sofort. */
+.designwahl { width: min(94vw, 760px); max-width: none; max-height: 94vh; max-height: 94dvh; padding: 0; overflow-y: auto; box-shadow: 0 10px 34px rgb(0 0 0 / .3); }
+.designwahl::backdrop { background: transparent; }
+.designwahl > div { padding: 12px 20px 16px; }
+.designwahl .kopf { margin-bottom: 10px; }
+.designwahl h2 { font-size: 1.5rem; letter-spacing: -.02em; }
+.designs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
+.designs button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .95rem; font-weight: 600; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.designs .bild { display: block; aspect-ratio: 392 / 212; margin-bottom: 5px; border-radius: 14px; outline: 1px solid var(--linie); background: var(--szene) var(--ausschnitt) 92% / 340% auto; overflow: hidden; }
+.designs svg { display: block; width: 100%; height: 100%; }
+.designs [aria-pressed=true] { color: var(--akzent); font-weight: 750; }
+.designs [aria-pressed=true]::after { content: ' ✓'; }
+.designs [aria-pressed=true] .bild { outline: 3px solid var(--akzent); outline-offset: 2px; }
+@media (max-width: 560px) { .designs { grid-template-columns: 1fr 1fr; } }
+@media (orientation: landscape) and (min-width: 1100px) { .designwahl { inset: 14px 14px auto calc((100% - 56px) * 396 / 1265 + 28px); width: auto; margin: 0; } }
 
 /* Querformat: alles auf einen Blick, ohne Menü (Bedingung auch in app.js) */
 @media (orientation: landscape) and (min-width: 640px) {
@@ -303,11 +313,11 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .seiten { display: flex; max-width: none; width: auto; height: 100vh; height: 100dvh; min-height: 640px; margin: 0; padding: 0; border-radius: 0; background: none;
     overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
   .seiten::-webkit-scrollbar { display: none; }
-  .uebersicht { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; position: relative; min-width: 0; height: 100%; overflow: hidden;
+  .uebersicht { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; position: relative; min-width: 0; height: 100%; margin: 0; border: 0; overflow: hidden;
     padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 14px calc(14px + env(safe-area-inset-left));
     display: grid; gap: 14px; grid-template: 'laeufe jahr schuhe' minmax(0, 1fr) 'laeufe band band' 220px / minmax(0, 396fr) minmax(0, 522fr) minmax(0, 347fr); }
   .blatt { position: relative; z-index: 1; min-width: 0; min-height: 0; border-radius: 18px; background: var(--blatt); padding: 16px 1.35em; }
-  .b-laeufe { grid-area: laeufe; background: rgb(255 255 255 / .94); display: flex; flex-direction: column; padding-bottom: 10px; }
+  .b-laeufe { grid-area: laeufe; background: var(--blatt-dicht); display: flex; flex-direction: column; padding-bottom: 10px; }
   .b-jahr { grid-area: jahr; display: flex; flex-direction: column; padding-bottom: 6px; }
   .b-schuhe { grid-area: schuhe; padding-top: 14px; padding-bottom: 12px; }
   .rolle { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linie) transparent; }
@@ -339,7 +349,7 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .kurzlauf b small { font-size: .66em; }
   .kurzlauf .kurznotiz { font-size: .74em; margin: -1px 0 6px; }
   .kurzlauf:has(.kurznotiz) { padding-top: 6px; }
-  .uebersicht .monat { position: sticky; top: 0; margin: 0; padding: 7px 0 3px; background: #f6fafb; font-size: .95em; }
+  .uebersicht .monat { position: sticky; top: 0; margin: 0; padding: 7px 0 3px; background: var(--monatskopf); font-size: .95em; }
   .uebersicht .jahre { margin-top: 6px; border-top: 1px solid var(--linie); font-size: .9em; }
   .uebersicht .jahre th, .uebersicht .jahre td { border: 0; padding: 4px 0 0; white-space: nowrap; }
   .uebersicht .dkopf { margin: 10px 0 0; }
@@ -353,7 +363,7 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .uebersicht .kurzschuh { margin-bottom: 3px; }
   .kurzschuh .zeile b { overflow: hidden; text-overflow: ellipsis; }
   .kurzschuh .zeile .km { flex: none; font-size: 1.22em; font-weight: 750; }
-  .kurzschuh .balken-rahmen { height: 10px; border-radius: 5px; background: #dfe9e7; margin: 2px 0 3px; }
+  .kurzschuh .balken-rahmen { height: 10px; border-radius: 5px; background: var(--schiene); margin: 2px 0 3px; }
   .kurzschuh .balken-rahmen div { border-radius: 5px; }
   .kurzschuh .unten { font-size: .87em; color: var(--leise); }
   .b-schuhe h2 { margin: 7px 0 5px; }
@@ -367,10 +377,10 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .huegelplatz { position: absolute; left: 0; right: 0; bottom: 0; height: 234px; }
   .huegelplatz .wisch { pointer-events: auto; }
   .huegelplatz .dkopf { position: absolute; z-index: 1; left: calc((100% - 56px) * 396 / 1265 + 46px); top: 2px; margin: 0; display: block; }
-  .huegelplatz .genau { display: block; color: #36504f; }
-  .band .zahlen { position: relative; z-index: 1; justify-content: flex-end; gap: 2.6em; margin-right: 8px; color: #36504f; }
+  .huegelplatz .genau { display: block; color: var(--band-text); }
+  .band .zahlen { position: relative; z-index: 1; justify-content: flex-end; gap: 2.6em; margin-right: 8px; color: var(--band-text); }
   .planseite { grid-template: 'tag woche' minmax(0, 1fr) 'tag band' 220px / minmax(0, 396fr) minmax(0, 883fr); }
-  .b-tag { grid-area: tag; background: rgb(255 255 255 / .94); }
+  .b-tag { grid-area: tag; background: var(--blatt-dicht); }
   .b-woche { grid-area: woche; display: flex; flex-direction: column; padding-top: 12px; padding-bottom: 8px; }
   .uebersicht .b-woche .kopf { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0 0 4px; }
   .b-woche .kopf h1 { white-space: nowrap; }
@@ -392,18 +402,18 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .b-woche .plantagzeile .kurz { grid-column: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .punkte { display: flex; gap: 2px; position: fixed; z-index: 2; left: 16%; bottom: 0; transform: translateX(-50%); }
   .punkte button { width: 22px; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; }
-  .punkte button::after { content: ''; display: block; width: 7px; height: 7px; margin: 5px auto 0; border-radius: 50%; background: rgb(255 255 255 / .45); }
-  .punkte [aria-current]::after { background: #fff; }
+  .punkte button::after { content: ''; display: block; width: 7px; height: 7px; margin: 5px auto 0; border-radius: 50%; background: var(--seitenpunkt); }
+  .punkte [aria-current]::after { background: var(--seitenpunkt-an); }
   .gipfel { transition: opacity .15s; }
   .gipfel.verdeckt { opacity: 0; pointer-events: none; }
-  .gipfel circle { fill: #fff; }
-  .gipfel .wert { font-size: 15px; font-weight: 750; fill: #10302c; }
+  .gipfel circle { fill: var(--gipfel); }
+  .gipfel .wert { font-size: 15px; font-weight: 750; fill: var(--gipfel-wert); paint-order: stroke; stroke: var(--gipfel-hof); stroke-width: 4px; stroke-linejoin: round; }
   .gipfel.jetzt .wert { font-size: 18px; }
-  .gipfel .name { font-size: 14px; font-weight: 600; fill: #e3f4ef; }
+  .gipfel .name { font-size: 14px; font-weight: 600; fill: var(--gipfel-name); }
   .gipfel .zweite { font-weight: 450; font-size: 13px; }
-  .gipfel:is(.gewaehlt, .gleich) circle { fill: #ffd98a; }
+  .gipfel:is(.gewaehlt, .gleich) circle { fill: var(--gipfel-wahl); }
   .gipfel.gewaehlt circle { r: 7px; }
-  .gipfel:is(.gewaehlt, .gleich) .name { fill: #ffd98a; }
+  .gipfel:is(.gewaehlt, .gleich) .name { fill: var(--gipfel-wahl); }
 }
 /* Handy quer: kleinere Schrift, gleichmäßigere Spalten, die Seite scrollt nach unten */
 @media (orientation: landscape) and (min-width: 640px) and (max-width: 1099px) {
