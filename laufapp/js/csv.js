@@ -50,7 +50,7 @@ export function leseTabelle(text) {
     const datum = leseDatum(wert('datum'));
     const distanz = leseKm(wert('distanz'));
     const dauer = wert('dauer') ? leseDauer(wert('dauer')) : null;
-    const puls = wert('puls') ? Number(wert('puls')) : null;
+    const puls = wert('puls') ? Math.round(Number(wert('puls').replace(',', '.'))) : null;
     const best5 = wert('best5') ? leseDauer(wert('best5')) : null;
     const falsch = [];
     if (!datum) falsch.push(`Datum „${wert('datum')}“`);

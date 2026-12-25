@@ -27,13 +27,13 @@ export function meldung(text) {
 }
 
 /* Rückfrage; liefert true, wenn bestätigt wurde. */
-export function frage(text, ja) {
+export function frage(text, ja, nein = 'Abbrechen') {
   return new Promise((fertig) => {
     const d = el('dialog', { onclose: () => { fertig(d.returnValue === 'ja'); d.remove(); } },
       el('form', { method: 'dialog' },
         el('p', null, text),
         el('div', { class: 'knoepfe' },
-          el('button', { class: 'knopf leise', value: 'nein' }, 'Abbrechen'),
+          el('button', { class: 'knopf leise', value: 'nein' }, nein),
           el('button', { class: 'knopf warnung', value: 'ja' }, ja))));
     document.body.append(d);
     d.showModal();

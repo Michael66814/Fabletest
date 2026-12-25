@@ -43,9 +43,10 @@ export function leseKm(text) {
   return m ? Math.round(Number(m[1].replace(',', '.')) * 1000) : null;
 }
 
-/* "52:30" = Minuten:Sekunden, "1:05:30" = Stunden:Minuten:Sekunden, "52" = Minuten */
+/* "52:30" = Minuten:Sekunden, "1:05:30" = Stunden:Minuten:Sekunden, "52" = Minuten.
+   Statt der Doppelpunkte geht auch "52,30". "52,5" nicht, das könnten auch zweiundfünfzigeinhalb Minuten sein. */
 export function leseDauer(text) {
-  const m = /^(?:(\d+):)?(\d+)(?::(\d{1,2}))?$/.exec(String(text).trim());
+  const m = /^(?:(\d+):)?(\d+)(?::(\d{1,2}))?$/.exec(String(text).trim().replace(/[,.](?=\d\d(?!\d))/g, ':'));
   if (!m) return null;
   let h = 0, min, s = 0;
   if (m[3] !== undefined) { h = Number(m[1] || 0); min = Number(m[2]); s = Number(m[3]); }

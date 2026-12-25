@@ -77,7 +77,7 @@ export async function leseDateien(dateien, fortschritt = () => {}) {
         erg.laeufe.push(...t.laeufe);
         erg.fehler.push(...t.fehler.map((f) => `${datei.name}, ${f}`));
       } else {
-        erg.fehler.push(`${datei.name}: Dieses Format kennt die App nicht. Möglich sind ZIP, FIT und CSV.`);
+        erg.fehler.push(`${datei.name}: ${/\.(gz|json)$/i.test(datei.name) ? 'Eine Sicherung oder einen Trainingsplan bitte einzeln auswählen.' : 'Dieses Format kennt die App nicht. Möglich sind ZIP, FIT und CSV.'}`);
       }
     } catch (e) {
       erg.fehler.push(`${datei.name}: ${e.message}`);

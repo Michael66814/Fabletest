@@ -40,11 +40,17 @@ export async function aendern(tun) {
     tx.oncomplete = ok;
     tx.onabort = tx.onerror = () => fehler(tx.error || new Error('Speichern fehlgeschlagen.'));
   });
-  tun({
-    setze: (lager, wert) => tx.objectStore(lager).put(wert),
-    loesche: (lager, id) => tx.objectStore(lager).delete(id),
-    leere: (lager) => tx.objectStore(lager).clear()
-  });
+  try {
+    tun({
+      setze: (lager, wert) => tx.objectStore(lager).put(wert),
+      loesche: (lager, id) => tx.objectStore(lager).delete(id),
+      leere: (lager) => tx.objectStore(lager).clear()
+    });
+  } catch (f) { // Ohne Abbruch bliebe gespeichert, was vor dem Fehler schon geändert war.
+    tx.abort();
+    await fertig.catch(() => {});
+    throw f;
+  }
   await fertig;
 }
 
@@ -55,19 +61,40 @@ export async function sicherung() {
   return new Response(strom).blob();
 }
 
-export async function leseSicherung(blob) {
+async function entpackt(blob) {
   const kopf = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
-  const gepackt = kopf[0] === 0x1f && kopf[1] === 0x8b;
+  return kopf[0] === 0x1f && kopf[1] === 0x8b ? blob.stream().pipeThrough(new DecompressionStream('gzip')) : blob.stream();
+}
+
+/* Erkennt eine Sicherung an ihrem Anfang, egal wie die Datei heißt. */
+export async function istSicherung(blob) {
+  try {
+    const leser = (await entpackt(blob)).getReader(), { value } = await leser.read();
+    leser.cancel().catch(() => {});
+    return /^\s*\{\s*"format"\s*:\s*"laufbuch"/.test(new TextDecoder().decode(value?.slice(0, 200)));
+  } catch { return false; }
+}
+
+/* Ist jeder Eintrag vollständig? Sonst fiele das erst auf, wenn die alten Daten schon ersetzt werden. */
+const HEIL = {
+  laeufe: (l) => /^\d{4}-\d\d-\d\d$/.test(l.datum) && Number.isFinite(l.distanz) && l.distanz > 0,
+  spuren: (s) => Array.isArray(s.spur?.d) && Array.isArray(s.runden),
+  schuhe: (s) => typeof s.name === 'string' && Number.isFinite(s.startKm),
+  einstellungen: () => true
+};
+const heil = (daten) => LAGER.every((l) => daten[l].every((x) => typeof x?.id === 'string' && HEIL[l](x)) && new Set(daten[l].map((x) => x.id)).size === daten[l].length);
+
+export async function leseSicherung(blob) {
   let daten;
   try {
-    const strom = gepackt ? blob.stream().pipeThrough(new DecompressionStream('gzip')) : blob.stream();
-    daten = JSON.parse(await new Response(strom).text());
+    daten = JSON.parse(await new Response(await entpackt(blob)).text());
   } catch {
     throw new Error('Das ist keine lesbare Sicherung.');
   }
   if (daten?.format !== 'laufbuch' || daten.version !== 1 || !LAGER.every((l) => Array.isArray(daten[l]))) {
     throw new Error('Das ist keine Sicherung aus dem Laufbuch.');
   }
+  if (!heil(daten)) throw new Error('Die Sicherung ist beschädigt. In der App hat sich nichts geändert.');
   return daten;
 }
 

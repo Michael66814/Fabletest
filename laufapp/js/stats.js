@@ -171,6 +171,7 @@ export function verlauf(spur, teile = 80) {
 export function unplausibel(l) {
   const t = tempo(l);
   if (l.distanz > 100000) return 'Distanz über 100 km';
+  if (!t && l.distanz > 50000) return 'Distanz über 50 km, keine Zeit';
   if (t && t < 150) return 'schneller als 2:30/km';
   if (t && t > 900) return 'langsamer als 15:00/km';
   return null;
@@ -197,24 +198,47 @@ export function abgleich(vorhanden, kandidaten) {
     }
     frei.delete(kandidat);
     if (k.hatSpur) {
-      erg.ergaenzt.push({ alt: kandidat, neu: { ...k, schuhId: kandidat.schuhId, notiz: kandidat.notiz || k.notiz, ...(kandidat.zusammen && { zusammen: true }) } });
+      const { schuhId, notiz, anstrengung, zusammen } = kandidat, eigene = Object.fromEntries(['puls', 'pulsMax', 'anstieg'].map((n) => [n, k[n] ?? kandidat[n] ?? null]));
+      erg.ergaenzt.push({ alt: kandidat, neu: { ...k, ...eigene, schuhId, notiz: notiz || k.notiz, ...(anstrengung && { anstrengung }), ...(zusammen && { zusammen: true }) } });
       ids.add(k.id);
     } else if (k.notiz && !(kandidat.notiz || '').includes(k.notiz)) {
-      erg.notizen.push({ ...kandidat, notiz: [kandidat.notiz, k.notiz].filter(Boolean).join(' · ') });
+      erg.notizen.push(mitNotizwerten({ ...kandidat, notiz: [kandidat.notiz, k.notiz].filter(Boolean).join(' · ') }));
     } else erg.doppelt++;
   }
   return erg;
+}
+
+/* Übernimmt Höhenmeter und maximalen Puls, wenn sie nur in der Notiz stehen, z. B. „250 HM“ oder „Puls max. 180“. */
+export function mitNotizwerten(l) {
+  const zahl = (muster) => { const m = muster.exec(l.notiz || ''); return m ? Number(m[1]) : null; };
+  const hm = zahl(/(?<![\d.,])(\d{1,4})\s*(?:HM|Höhenmeter)(?![a-zäöüß])/i), max = zahl(/(?:puls\s*max|max\.?\s*puls)[.:\s]*(\d{2,3})(?!\d)/i);
+  const neu = { ...((l.anstieg ?? null) === null && hm !== null && { anstieg: hm }), ...(!l.pulsMax && max > 30 && max < 250 && { pulsMax: max }) };
+  return Object.keys(neu).length ? { ...l, ...neu } : l;
+}
+
+/* Sucht in einer Notiz: Alle Wörter müssen vorkommen, die Reihenfolge ist egal. „3x8“ findet auch „3× 8 min“.
+   Liefert die Fundstellen als [von, bis], ohne Treffer null. */
+export function fundstellen(notiz, suche) {
+  const woerter = suche.trim().replace(/(\d)\s*[x×](?:\s*(?=\d)|$)/gi, '$1×').split(/\s+/).filter(Boolean), stellen = [];
+  for (const w of woerter) {
+    const muster = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[-–]/g, '[-–]').replace(/(\d)[x×](\d?)/gi, (_, a, b) => `${a}\\s*[x×]${b && '\\s*' + b}`);
+    const funde = [...notiz.matchAll(new RegExp(muster, 'gi'))].map((m) => [m.index, m.index + m[0].length]);
+    if (!funde.length) return null;
+    stellen.push(...funde);
+  }
+  // Überlappende Fundstellen zusammenfassen
+  return stellen.sort((a, b) => a[0] - b[0]).reduce((alle, s) => { const l = alle.at(-1); if (l && s[0] <= l[1]) l[1] = Math.max(l[1], s[1]); else alle.push(s); return alle; }, []);
 }
 
 /* ---------- Form (Test) ----------
    Bei lockeren Läufen steigt das Tempo ungefähr im selben Verhältnis wie der Puls. Umgerechnet auf Puls 150
    lassen sie sich vergleichen: Wird dieses Tempo schneller, wird man fitter. */
 export const FORMPULS = 150;
-const SCHNELL = /@|\d\s*[×x]\s*\d|\b[34]:\d\d\b|sprint|fahrtspiel|intervall|schwelle|test/i;
+const SCHNELL = /@|\d\s*[×x]\s*\d|\b[34]:\d\d\b|sprint|fahrtspiel|intervall|schwelle|test(?:lauf)?\b/i;
 
-/* Lockere Läufe mit Puls, ältester zuerst: [{lauf, datum, form}], form in s/km. `harteTage`: Tage mit Tempotraining laut Plan */
-export function lockereLaeufe(laeufe, harteTage = new Set()) {
-  return laeufe.filter((l) => l.puls && l.dauer && l.distanz >= 5000 && l.puls <= 160 && l.dauer / l.distanz * 1000 <= 435 && !harteTage.has(l.datum) &&
+/* Lockere Läufe mit Puls, ältester zuerst: [{lauf, datum, form}], form in s/km. `hart(lauf)`: Tempotraining laut Plan */
+export function lockereLaeufe(laeufe, hart = () => false) {
+  return laeufe.filter((l) => l.puls && l.dauer && l.distanz >= 5000 && l.puls <= 160 && l.dauer / l.distanz * 1000 <= 435 && !hart(l) &&
     !(l.teile || [l]).some((t) => SCHNELL.test(t.notiz || '')))
     .map((l) => ({ lauf: l, datum: l.datum, form: l.dauer / l.distanz * 1000 * l.puls / FORMPULS })).sort((a, b) => a.datum.localeCompare(b.datum));
 }

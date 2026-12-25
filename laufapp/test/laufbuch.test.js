@@ -19,6 +19,8 @@ test('liest deutsche Eingaben', () => {
   assert.equal(leseDauer('1:05:30'), 3930);
   assert.equal(leseDauer('52'), 3120);
   assert.equal(leseDauer('52:75'), null);
+  assert.deepEqual(['52,30', '1,05,30', '1:05,30', '52.30', ' 9,05 '].map(leseDauer), [3150, 3930, 3930, 3150, 545]);
+  assert.deepEqual(['52,5', '52,75', '52,300', ',30', '5230 min'].map(leseDauer), [null, null, null, null, null]);
   assert.equal(leseDatum('3.8.26'), '2026-08-03');
   assert.equal(leseDatum('31.02.2026'), null);
   assert.equal(dauer(3930), '1:05:30');
@@ -75,6 +77,35 @@ test('Abgleich: Garmin-Datei ergänzt den notierten Lauf und behält den Schuh',
   assert.equal(r.ergaenzt[0].neu.schuhId, 's');
   assert.equal(r.ergaenzt[0].neu.notiz, 'kalt');
   assert.deepEqual(r.neu.map((l) => l.id), ['g2']);
+  // Eigene Angaben bleiben, soweit Garmin nichts Genaueres hat.
+  const g = st.abgleich([{ ...alt, puls: 150, pulsMax: 180, anstieg: 90, anstrengung: 7 }], [lauf('g1', '2026-01-01', 10, 3000, { hatSpur: true, puls: 148, pulsMax: null, anstieg: 95 })]).ergaenzt[0].neu;
+  assert.deepEqual([g.puls, g.pulsMax, g.anstieg, g.anstrengung], [148, 180, 95, 7]);
+});
+
+test('Höhenmeter und maximaler Puls aus der Notiz füllen nur leere Felder', () => {
+  const f = (notiz, mehr) => { const l = st.mitNotizwerten({ notiz, ...mehr }); return [l.anstieg ?? null, l.pulsMax ?? null]; };
+  assert.deepEqual(f('250 HM'), [250, null]);
+  assert.deepEqual(f('3× 8 min @ 4:10 · Puls max. 188 · Nacht'), [null, 188]);
+  assert.deepEqual(f('250 HM, Puls max 188', { anstieg: 0, pulsMax: 170 }), [0, 170]);
+  assert.deepEqual(f('Puls 150, 3 Hmm, max. 4:10'), [null, null]);
+  const l = lauf('a', '2026-01-01', 10, 3000);
+  assert.equal(st.mitNotizwerten(l), l);
+  assert.equal(st.abgleich([l], [lauf('x', '2026-01-01', 10, null, { notiz: '80 HM' })]).notizen[0].anstieg, 80);
+});
+
+test('Suche in Notizen: alle Wörter, Groß- und Kleinschreibung und Schreibweise von 3 × 8 egal', () => {
+  const f = st.fundstellen;
+  assert.deepEqual(f('Nacht, Schnee', 'schnee NACHT'), [[0, 5], [7, 13]]);
+  assert.equal(f('Nacht, Schnee', 'Nacht Regen'), null);
+  for (const s of ['3x8', '3 × 8', '3X 8 min', '3x']) assert.equal(f('3× 8 min @ 4:10', s)[0][0], 0, s);
+  assert.deepEqual(f('km 17–19 (viel)', '17-19 (v'), [[3, 8], [9, 11]]);
+  assert.deepEqual(f('aaa', 'a aa'), [[0, 3]]);
+});
+
+test('unplausible Eingaben fallen auf', () => {
+  const f = (k, s) => !!st.unplausibel(lauf(1, '2026-01-01', k, s));
+  assert.deepEqual([f(10.5, 3150), f(5, null), f(42.2, 14000)], [false, false, false]);
+  assert.deepEqual([f(10.5, 5230 * 60), f(105, 3150), f(105, null), f(95, null), f(9.5, 95)], [true, true, true, true, true]);
 });
 
 test('Abgleich: Tabelle trägt Notizen bei vorhandenen Läufen nach, einmal und ohne etwas zu überschreiben', () => {
@@ -246,8 +277,10 @@ test('Doppeltraining und eigene Einheiten im Plan', () => {
 test('Form: nur lockere Läufe, umgerechnet auf Puls 150', () => {
   const l = (datum, km, sek, puls, notiz = '') => ({ datum, distanz: km * 1000, dauer: km * sek, puls, notiz });
   const f = st.lockereLaeufe([l('2026-03-03', 10, 360, 150), l('2026-03-01', 10, 360, 140), l('2026-03-04', 10, 300, 155, '3× 8 min @ 4:10'), l('2026-03-05', 4, 360, 140),
-    l('2026-03-06', 10, 320, 170), l('2026-03-07', 10, 360, null), l('2026-03-08', 10, 340, 150), l('2026-03-09', 18, 340, 150, 'am Ende 5k 4:50'), l('2026-03-10', 9, 360, 150, '6 Steigerungen, bis 0:10 Uhr')], new Set(['2026-03-08']));
+    l('2026-03-06', 10, 320, 170), l('2026-03-07', 10, 360, null), l('2026-03-08', 10, 340, 150), l('2026-03-09', 18, 340, 150, 'am Ende 5k 4:50'), l('2026-03-10', 9, 360, 150, '6 Steigerungen, bis 0:10 Uhr')], (x) => x.datum === '2026-03-08');
   assert.deepEqual(f.map((x) => [x.datum, Math.round(x.form)]), [['2026-03-01', 336], ['2026-03-03', 360], ['2026-03-10', 360]]);
+  const locker = (notiz) => st.lockereLaeufe([l('2026-03-01', 10, 360, 140, notiz)]).length;
+  assert.deepEqual(['neue Schuhe getestet', 'am weitesten', '5-km-Test', 'Testlauf', 'Fahrtspiel'].map(locker), [1, 1, 0, 0, 0]);
   assert.equal(st.mitte([3, 1, 2]), 2);
   assert.equal(st.mitte([4, 1, 2, 3]), 2.5);
   assert.equal(Math.round(st.glaette([{ x: 0, y: 10 }, { x: 10, y: 20 }], 5)), 15);

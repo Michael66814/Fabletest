@@ -1,6 +1,6 @@
-import { el, meldung, frage } from './ui.js';
+import { el, svg, meldung, frage } from './ui.js';
 import * as db from './db.js';
-import { km, dauer, pace, tempo, datum, datumKurz, datumLang, monatJahr, ausIso, leseKm, leseDauer, tageStundenMinuten } from './format.js';
+import { km, dauer, pace, tempo, datum, datumKurz, datumLang, monatJahr, alsIso, ausIso, leseKm, leseDauer, tageStundenMinuten } from './format.js';
 import * as st from './stats.js';
 import { saeulen, huegel, punktejahr, linie, wolke } from './charts.js';
 import { strecke } from './karte.js';
@@ -105,6 +105,37 @@ function laufZeile(l) {
     notizVon(l) && el('span', { class: 'kurznotiz' }, notizVon(l))));
 }
 
+/* Zeile mit vollem Datum, für Listen ohne Monatsüberschriften */
+const datumZeile = (l, notiz) => el('li', null, el('a', { class: 'lauf strecke', href: laufZiel(l) },
+  el('span', { class: 'tag' }, el('b', null, tagMonat(l.datum)), l.datum.slice(0, 4)),
+  el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
+  werte(l), notiz && el('span', { class: 'kurznotiz' }, notiz)));
+
+const lupe = () => el('a', { class: 'lupe', href: '#/suche', 'aria-label': 'In den Notizen suchen' }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M4 10.5a6.500 6.500 0 1 0 13 0a6.500 6.500 0 1 0-13 0M15.500 15.500L21 21' })));
+
+/* Suche in den Notizen, das Ergebnis ändert sich beim Tippen. */
+function ansichtSuche(begriff = '') {
+  const ergebnis = el('div', { 'aria-live': 'polite' });
+  const markiert = (notiz, stellen) => { // Fundstellen im Text hervorheben
+    let ab = 0;
+    return [...stellen.map(([von, bis]) => { const teile = [notiz.slice(ab, von), el('mark', null, notiz.slice(von, bis))]; ab = bis; return teile; }), notiz.slice(ab)];
+  };
+  const suchen = () => {
+    const suche = eingabe.value.trim(), mit = stand.gesamt.filter(notizVon);
+    const treffer = suche ? mit.map((l) => [l, st.fundstellen(notizVon(l), suche)]).filter(([, stellen]) => stellen) : [];
+    herkunft = ['#/suche' + (suche && '/' + encodeURIComponent(suche)), 'Suche'];
+    history.replaceState(null, '', herkunft[0]); // damit „Zurück“ aus einem Lauf wieder hier landet
+    ergebnis.replaceChildren(...(treffer.length ? [el('p', { class: 'hinweis' }, `${laeufeText(treffer.length)}, zusammen ${km(st.summe(treffer.map(([l]) => l)).distanz)} km`),
+      el('ul', { class: 'liste' }, treffer.map(([l, stellen]) => datumZeile(l, markiert(notizVon(l), stellen))))]
+      : [el('p', { class: 'hinweis' }, suche ? `In keiner Notiz steht „${suche}“.` : `Durchsucht werden die Notizen von ${mit.length} ${mit.length === 1 ? 'Lauf' : 'Läufen'}.`)]));
+  };
+  const eingabe = el('input', { type: 'search', enterkeyhint: 'search', placeholder: 'z. B. Nacht oder 3 × 8 min', 'aria-label': 'In den Notizen suchen', value: begriff, oninput: suchen });
+  suchen();
+  if (!begriff) requestAnimationFrame(() => eingabe.focus());
+  return [zurueck('#/laeufe', 'Läufe'), el('h1', null, 'Notizen durchsuchen'),
+    el('form', { class: 'suche', role: 'search', onsubmit: (e) => { e.preventDefault(); eingabe.blur(); } }, eingabe), ergebnis]; // Enter schließt nur die Tastatur
+}
+
 function ansichtLaeufe(filter) {
   let liste = filter ? stand.laeufe : stand.gesamt, kopf;
   if (filter) {
@@ -121,7 +152,7 @@ function ansichtLaeufe(filter) {
     const h = heute();
     const seit = (ab) => km(st.summe(liste.filter((l) => l.datum >= ab)).distanz);
     kopf = [
-      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
+      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), lupe(), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
       sicherungsHinweis(),
       liste.length > 0 && el('div', { class: 'kacheln' },
         kachel('Diese Woche', einheit(seit(st.montag(h)), 'km')),
@@ -190,9 +221,11 @@ async function ansichtLauf(id) {
     el('h1', { class: 'datum' }, datumLang(l.datum), l.zeit && el('span', null, l.zeit + ' Uhr')),
     el('p', { class: 'gross' }, einheit(km(l.distanz, 2), 'km')),
     el('div', { class: 'kacheln' }, kachel('Zeit', dauer(l.dauer)), kachel('Pace', einheit(pace(tempo(l)), '/km')),
-      l.puls && kachel('Puls', einheit(String(l.puls), l.pulsMax ? `max. ${l.pulsMax}` : 'Schnitt')),
+      l.puls && kachel('Puls', einheit(pulsVon(l), l.pulsMax ? `max. ${l.pulsMax}` : 'Schnitt')),
+      !l.puls && l.pulsMax && kachel('Puls', einheit(String(l.pulsMax), 'max.')),
       l.best?.[5000] && !l.hatSpur && kachel('Davon 5 km', dauer(l.best[5000])),
-      l.anstieg !== null && kachel('Anstieg', einheit(String(l.anstieg), 'm')))];
+      (l.anstieg ?? null) !== null && kachel('Höhenmeter', einheit(String(l.anstieg), 'm')),
+      l.anstrengung && kachel('Anstrengung', einheit(String(l.anstrengung), 'von 10')))];
 
   teile.push(feld('Schuh', schuhWahl(l.schuhId, {
     onchange: sicher(async (e) => {
@@ -256,22 +289,45 @@ function ansichtFormular(id) {
     dauer: el('input', { type: 'text', placeholder: '52:30', value: alt?.dauer ? dauer(alt.dauer) : '' }),
     // Nur bei Läufen, zu denen eine 5-km-Zeit notiert wurde; Garmin-Läufe messen sie selbst.
     fuenf: alt?.best?.[5000] && !alt.hatSpur ? el('input', { type: 'text', placeholder: '25:00', value: dauer(alt.best[5000]) }) : null,
-    puls: el('input', { type: 'number', min: 30, max: 250, value: alt?.puls || '' }),
+    puls: el('input', { type: 'number', min: 30, max: 250, value: pulsVon(alt || {}) }),
     schuh: schuhWahl(alt ? alt.schuhId : stand.einst.schuh),
-    notiz: el('textarea', { rows: 2, wert: alt?.notiz || '' })
+    notiz: el('textarea', { rows: 2, wert: alt?.notiz || '' }),
+    anstieg: el('input', { type: 'text', inputmode: 'numeric', value: String(alt?.anstieg ?? '') }),
+    pulsMax: el('input', { type: 'text', inputmode: 'numeric', value: String(alt?.pulsMax || '') })
+  };
+  let anstrengung = alt?.anstrengung || null;
+  const stufen = Array.from({ length: 10 }, (_, i) => el('button', { type: 'button', 'aria-pressed': String(anstrengung === i + 1), onclick: () => {
+    anstrengung = anstrengung === i + 1 ? null : i + 1; // noch einmal tippen nimmt die Angabe zurück
+    stufen.forEach((b, j) => b.setAttribute('aria-pressed', String(anstrengung === j + 1)));
+  } }, String(i + 1)));
+  const mehr = el('details', { class: 'mehr', open: !!alt && ((alt.anstieg ?? null) !== null || !!alt.pulsMax || !!alt.anstrengung) }, el('summary', null, 'Weitere Angaben (freiwillig)'),
+    el('div', { class: 'paar' }, feld('Höhenmeter', f.anstieg), feld('Maximaler Puls', f.pulsMax)),
+    el('fieldset', { class: 'feld' }, el('legend', null, 'Anstrengung'), el('div', { class: 'auswahl stufen' }, stufen), el('small', null, '1 = sehr leicht, 10 = alles gegeben')));
+  const zusatz = (eingabe, von, bis, was) => {
+    const text = eingabe.value.trim().replace(/\.(?=\d{3}$)/, '').replace(',', '.'), wert = text ? Math.round(Number(text)) : null;
+    if (wert === null || (wert >= von && wert <= bis)) return wert;
+    mehr.open = true;
+    eingabe.focus();
+    throw new Error(`${was} bitte als Zahl zwischen ${von} und ${bis.toLocaleString('de-DE')} angeben.`);
   };
   const absenden = sicher(async () => {
     const distanz = leseKm(f.distanz.value);
     const zeit = f.dauer.value.trim() ? leseDauer(f.dauer.value) : null;
     if (!distanz) { f.distanz.focus(); throw new Error('Die Distanz bitte in Kilometern angeben, z. B. 10,5.'); }
-    if (f.dauer.value.trim() && !zeit) { f.dauer.focus(); throw new Error('Die Zeit bitte als 52:30 oder 1:05:30 angeben.'); }
+    if (f.dauer.value.trim() && !zeit) { f.dauer.focus(); throw new Error('Die Zeit bitte als 52:30, 52,30 oder 1:05:30 angeben.'); }
     const fuenf = f.fuenf?.value.trim() ? leseDauer(f.fuenf.value) : null;
-    if (f.fuenf?.value.trim() && !fuenf) { f.fuenf.focus(); throw new Error('Die 5-km-Zeit bitte als 25:00 angeben.'); }
+    if (f.fuenf?.value.trim() && !fuenf) { f.fuenf.focus(); throw new Error('Die 5-km-Zeit bitte als 25:00 oder 25,00 angeben.'); }
     const l = {
-      ...(alt || { id: db.neueId(), quelle: 'hand', zeit: null, pulsMax: null, anstieg: null, hatSpur: false, best: null }),
+      ...(alt || { id: db.neueId(), quelle: 'hand', zeit: null, hatSpur: false, best: null }),
       datum: f.datum.value, distanz, dauer: zeit, puls: Number(f.puls.value) || null,
-      schuhId: f.schuh.value || null, notiz: f.notiz.value.trim()
+      schuhId: f.schuh.value || null, notiz: f.notiz.value.trim(),
+      anstieg: zusatz(f.anstieg, 0, 15000, 'Die Höhenmeter'), pulsMax: zusatz(f.pulsMax, 30, 250, 'Den maximalen Puls'), anstrengung
     };
+    const verdacht = (!alt || alt.distanz !== distanz || alt.dauer !== zeit) && st.unplausibel(l);
+    if (verdacht && !await frage(`${km(distanz, 2)} km${zeit ? ` in ${dauer(zeit)} ${zeitEinheit(zeit)}` : ''}: ${verdacht}. Stimmt das?`, 'Trotzdem speichern', 'Ändern')) {
+      (/^Distanz/.test(verdacht) ? f.distanz : f.dauer).select();
+      return;
+    }
     if (alt && alt.datum !== l.datum) l.zusammen = false; // gehört nicht mehr zu den Läufen des alten Tages
     if (f.fuenf) l.best = fuenf ? { ...alt.best, 5000: fuenf } : null;
     await speichern((a) => a.setze('laeufe', l));
@@ -279,10 +335,10 @@ function ansichtFormular(id) {
     gehe('#/lauf/' + l.id);
   });
   return [zurueck(alt ? '#/lauf/' + alt.id : '#/laeufe', 'Zurück'), el('h1', null, alt ? 'Lauf bearbeiten' : 'Lauf eintragen'),
-    el('form', { onsubmit: absenden },
-      feld('Datum', f.datum), feld('Distanz in km', f.distanz), feld('Zeit', f.dauer, 'Minuten:Sekunden oder Stunden:Minuten:Sekunden'),
+    el('form', { class: 'lauf-formular', onsubmit: absenden },
+      feld('Datum', f.datum), feld('Distanz in km', f.distanz), feld(['Zeit', el('small', { class: 'neben' }, '52:30 oder 52,30, ab einer Stunde 1:05:30')], f.dauer),
       f.fuenf && feld('Davon 5 km', f.fuenf),
-      feld('Durchschnittspuls', f.puls), feld('Schuh', f.schuh), feld('Notiz', f.notiz),
+      feld('Durchschnittspuls', f.puls), feld('Schuh', f.schuh), feld('Notiz', f.notiz), mehr,
       el('button', { class: 'knopf breit' }, 'Speichern'))];
 }
 
@@ -305,10 +361,7 @@ function ansichtStrecke(wert) {
       el('div', { class: 'kacheln' }, kachel('Läufe', String(laeufe.length)),
         kachel('Zusammen', einheit(km(st.summe(laeufe).distanz), 'km')), laufzeit(st.summe(laeufe).dauer)),
       el('div', { class: 'auswahl', role: 'group', 'aria-label': 'Sortierung' }, knopf('neu', 'Neueste zuerst'), knopf('schnell', 'Schnellstes Tempo')),
-      el('ul', { class: 'liste' }, liste.map((l) => el('li', null, el('a', { class: 'lauf strecke', href: laufZiel(l) },
-        el('span', { class: 'tag' }, el('b', null, l.datum.slice(8, 10) + '.' + l.datum.slice(5, 7) + '.'), l.datum.slice(0, 4)),
-        el('span', { class: 'weite' }, einheit(km(l.distanz, 2), 'km')),
-        werte(l)))))]];
+      el('ul', { class: 'liste' }, liste.map((l) => datumZeile(l)))]];
 }
 
 /* Überschrift mit Diagramm; beim Antippen steht der genaue Wert daneben. baue bekommt die waehle-Funktion. */
@@ -459,6 +512,18 @@ function pruefen(erg) {
   gehe('#/pruefen');
 }
 
+async function sicherungEinspielen(datei) {
+  const d = await db.leseSicherung(datei), am = new Date(d.erstellt);
+  if (stand.laeufe.length + stand.schuhe.length && !await frage(`Die Sicherung enthält ${laeufeText(d.laeufe.length)}. Sie ersetzt alles, was jetzt in der App steht (${laeufeText(stand.laeufe.length)}).`, 'Ersetzen')) return;
+  // In der Datei selbst steht noch das Datum der Sicherung davor.
+  if (Number(am)) d.einstellungen = [...d.einstellungen.filter((e) => e.id !== 'gesichert'), { id: 'gesichert', wert: alsIso(am) }];
+  await db.einspielen(d);
+  await laden();
+  await nachziehen();
+  meldung('Sicherung eingespielt.');
+  gehe('#/laeufe');
+}
+
 function ansichtDaten() {
   const status = el('p', { class: 'hinweis', 'aria-live': 'polite' });
   // Kein "accept": Android kennt .fit nicht und würde die Dateien ausgrauen.
@@ -466,6 +531,7 @@ function ansichtDaten() {
     const auswahl = [...e.target.files];
     e.target.value = '';
     if (!auswahl.length) return;
+    if (auswahl.length === 1 && await db.istSicherung(auswahl[0])) return sicherungEinspielen(auswahl[0]);
     if (auswahl.length === 1 && /\.json$/i.test(auswahl[0].name)) return planLaden(auswahl[0]);
     status.textContent = 'Dateien werden gelesen …';
     try { pruefen(await leseDateien(auswahl, (n) => { status.textContent = `${n} Dateien gelesen …`; })); } finally { status.textContent = ''; }
@@ -474,15 +540,7 @@ function ansichtDaten() {
   const wieder = el('input', { type: 'file', id: 'wieder', class: 'versteckt', onchange: sicher(async (e) => {
     const datei = e.target.files[0];
     e.target.value = '';
-    if (!datei) return;
-    const d = await db.leseSicherung(datei);
-    if (stand.laeufe.length + stand.schuhe.length && !await frage(`Die Sicherung enthält ${laeufeText(d.laeufe.length)}. Sie ersetzt alles, was jetzt in der App steht (${laeufeText(stand.laeufe.length)}).`, 'Ersetzen')) return;
-    await db.einspielen(d);
-    await laden();
-    await alteTauscheNachziehen();
-    await hakenUmstellen();
-    meldung('Sicherung eingespielt.');
-    gehe('#/laeufe');
+    if (datei) await sicherungEinspielen(datei);
   }) });
   const fassung = el('p', { class: 'hinweis' });
   self.caches?.keys().then((k) => { const n = k.find((x) => x.startsWith('laufbuch-')); if (n) fassung.textContent = 'App-Version ' + n.slice(9); }).catch(() => {});
@@ -531,7 +589,7 @@ function ansichtPruefen() {
           }
           schuhId = nachName.get(n.toLowerCase());
         }
-        ablegen({ ...l, schuhId }, spur);
+        ablegen(st.mitNotizwerten({ ...l, schuhId }), spur);
       }
       for (const e of v.ergaenzt) {
         a.loesche('laeufe', e.alt.id);
@@ -546,7 +604,7 @@ function ansichtPruefen() {
     gehe('#/laeufe');
   });
   const punkte = [
-    v.ergaenzt.length && `${laeufeText(v.ergaenzt.length)} gab es schon von Hand notiert. Garmin-Aufzeichnung und genaue Werte kommen dazu, Schuh und Notiz bleiben.`,
+    v.ergaenzt.length && `${laeufeText(v.ergaenzt.length)} gab es schon von Hand notiert. Garmin-Aufzeichnung und genaue Werte kommen dazu, Schuh, Notiz und Anstrengung bleiben.`,
     v.notizen.length && `${notizenText} für schon vorhandene Läufe. Sonst ändert sich an diesen Läufen nichts.`,
     v.doppelt && `${laeufeText(v.doppelt)} schon vorhanden, übersprungen.`,
     v.andere && `${v.andere.toLocaleString('de-DE')} andere ${v.andere === 1 ? 'Aktivität' : 'Aktivitäten'} übersprungen, das Laufbuch nimmt nur Läufe.`
@@ -612,14 +670,14 @@ function ansichtUebersicht() {
   const gesamt = st.summe(l);
   return [
     el('div', { class: 'blatt b-laeufe' },
-      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), el('a', { class: 'textknopf', href: '#/plan', onclick: blaettern(1) }, 'Plan'), el('a', { class: 'textknopf', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
+      el('div', { class: 'kopf' }, el('h1', null, 'Läufe'), lupe(), el('a', { class: 'textknopf still', href: '#/plan', onclick: blaettern(1) }, 'Plan'), el('a', { class: 'textknopf still', href: '#/daten' }, 'Daten'), el('a', { class: 'knopf klein', href: '#/neu' }, 'Eintragen')),
       sicherungsHinweis(),
       da ? [el('div', { class: 'zahlen' }, zahl('Woche', seit(st.montag(h))), zahl('Monat', seit(h.slice(0, 7) + '-01')), zahl('Jahr', seit(h.slice(0, 4) + '-01-01'))),
         rolle(0, {}, kurzeLaufliste()), jahresTabelle(false), wochenDiagramm(142)]
         : el('div', { class: 'leer' }, el('p', null, 'Noch keine Läufe. Hol sie aus einer Garmin-Datei oder deiner Tabelle, oder trag einen Lauf von Hand ein.'),
           el('a', { class: 'knopf', href: '#/daten' }, 'Läufe importieren'))),
     el('div', { class: 'blatt b-jahr' }, el('div', { class: 'kopf' }, el('h1', null, 'Dein Jahr'), el('span', { id: 'zeitraum' }, jahrZeitraum())), el('div', { class: 'platz', id: 'platz-jahr' })),
-    rolle(1, { class: 'blatt b-schuhe' }, el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), schuhe.length > 0 && el('a', { class: 'textknopf', href: '#/schuhe/alle', 'aria-label': 'Alle Schuhe, auch ausgemusterte' }, 'Alle'), el('a', { class: 'textknopf', href: '#/schuh/neu' }, 'Neuer Schuh')),
+    rolle(1, { class: 'blatt b-schuhe' }, el('div', { class: 'kopf' }, el('h1', null, 'Schuhe'), schuhe.length > 0 && el('a', { class: 'textknopf still', href: '#/schuhe/alle', 'aria-label': 'Alle Schuhe, auch ausgemusterte' }, 'Alle'), el('a', { class: 'textknopf', href: '#/schuh/neu' }, 'Neuer Schuh')),
       schuhe.length ? el('ul', { class: 'liste' }, schuhe.filter((e) => !e.schuh.weg).map(kurzerSchuh)) : el('p', { class: 'leer' }, 'Leg deine Laufschuhe an, dann zählt die App mit, wie weit du mit jedem Paar gelaufen bist.'),
       ohne.anzahl > 0 && el('p', { class: 'hinweis' }, el('a', { href: '#/laeufe/ohne' }, laeufeText(ohne.anzahl)), ` (${km(ohne.distanz)} km) ohne Schuh.`),
       el('h2', null, 'Läufe nach Strecke'), streckenKacheln()),
@@ -648,8 +706,9 @@ const kurzTag = (iso) => `${wochentag(iso)} ${Number(iso.slice(8))}.${Number(iso
 const spanne = (von, bis) => `${Number(von.slice(8))}.${von.slice(5, 7) === bis.slice(5, 7) ? '' : Number(von.slice(5, 7)) + '.'}–${Number(bis.slice(8))}.${Number(bis.slice(5, 7))}.`;
 const ganzeKm = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const gelaufenIn = (von, bis) => stand.gesamt.filter((l) => l.datum >= von && l.datum <= bis);
-/* Läufe, die im Plan bei diesem Tag stehen; nach einem Tausch kann das ein anderer als der Lauftag sein */
-const laeufeBei = (tag) => stand.gesamt.filter((l) => (stand.einst.planlaeufe?.[l.datum] || l.datum) === tag);
+/* Der Tag, bei dem ein Lauf im Plan steht; nach einem Tausch kann das ein anderer als der Lauftag sein */
+const planTag = (l) => stand.einst.planlaeufe?.[l.datum] || l.datum;
+const laeufeBei = (tag) => stand.gesamt.filter((l) => planTag(l) === tag);
 const summeKm = (laeufe) => km(st.summe(laeufe).distanz);
 const zweispaltig = (zeilen, klasse) => el('table', { class: klasse }, el('tbody', null, zeilen.map((z) => el('tr', null, Array.isArray(z) ? z.map((t) => el('td', null, t)) : el('td', { colspan: 2 }, z)))));
 
@@ -898,6 +957,22 @@ async function alteTauscheNachziehen() {
   await speichern((a) => a.setze('einstellungen', { id: 'planlaeufe', wert: orte }));
 }
 
+/* Einmalig: Höhenmeter und maximaler Puls standen früher nur in den Notizen. */
+async function notizwerteUebernehmen() {
+  if (stand.einst.notizwerte) return;
+  await speichern((a) => {
+    for (const l of stand.laeufe) { const neu = st.mitNotizwerten(l); if (neu !== l) a.setze('laeufe', neu); }
+    a.setze('einstellungen', { id: 'notizwerte', wert: true });
+  });
+}
+
+/* Bringt Daten aus älteren Fassungen der App auf den heutigen Stand. */
+async function nachziehen() {
+  await alteTauscheNachziehen();
+  await hakenUmstellen();
+  await notizwerteUebernehmen();
+}
+
 /* Lange drücken hebt einen Tag an, dann lässt er sich auf einen anderen ziehen.
    Zwei Tage gleichzeitig gedrückt halten legt sie zusammen. */
 function verschiebbar(liste, tauschen, zusammenlegen) {
@@ -1097,7 +1172,7 @@ function fuellePlan() {
 /* Tempotraining laut Plan zählt nicht als lockerer Lauf, auch wenn keine Notiz dabeisteht. */
 const formLaeufe = () => {
   const hart = new Set(plaeneMitTausch().flatMap(alleTage).filter((t) => teileVon(t).some((x) => x.hart && !/lang/i.test(x.titel) && (!t.teile || x.km > 0))).map((t) => t.datum));
-  return st.lockereLaeufe(stand.gesamt, hart);
+  return st.lockereLaeufe(stand.gesamt, (l) => hart.has(planTag(l)));
 };
 const formText = (x) => `${datum(x.datum)}: ${km(x.lauf.distanz)} km in ${pace(tempo(x.lauf))} /km bei Puls ${pulsVon(x.lauf)}`;
 
@@ -1190,7 +1265,7 @@ inhalt.addEventListener('scroll', () => {
 /* ---------- Navigation ---------- */
 
 const ANSICHTEN = {
-  laeufe: [ansichtLaeufe, 'laeufe'], lauf: [ansichtLauf, 'laeufe'], gesamt: [ansichtGesamt, 'laeufe'], neu: [() => ansichtFormular(), 'laeufe'], bearbeiten: [ansichtFormular, 'laeufe'],
+  laeufe: [ansichtLaeufe, 'laeufe'], suche: [ansichtSuche, 'laeufe'], lauf: [ansichtLauf, 'laeufe'], gesamt: [ansichtGesamt, 'laeufe'], neu: [() => ansichtFormular(), 'laeufe'], bearbeiten: [ansichtFormular, 'laeufe'],
   statistik: [ansichtStatistik, 'statistik'], strecke: [ansichtStrecke, 'statistik'], schuhe: [ansichtSchuhe, 'schuhe'], schuh: [ansichtSchuhFormular, 'schuhe'],
   form: [ansichtForm, 'statistik'], plan: [ansichtPlan, 'plan'], daten: [ansichtDaten, 'daten'], pruefen: [ansichtPruefen, 'daten']
 };
@@ -1250,8 +1325,7 @@ window.addEventListener('resize', () => {
 window.addEventListener('hashchange', sicher(() => zeichne()));
 try {
   await laden();
-  await alteTauscheNachziehen();
-  await hakenUmstellen();
+  await nachziehen();
   await zeichne();
   planAbgleich();
 } catch (e) {
@@ -1265,11 +1339,13 @@ const sw = navigator.serviceWorker;
 if (sw) {
   let veraltet = false;
   const hatteFassung = !!sw.controller;
-  const beiEingabe = () => ['neu', 'bearbeiten', 'schuh', 'daten', 'pruefen'].includes(location.hash.split('/')[1]) || document.querySelector('dialog[open]');
+  const beiEingabe = () => ['neu', 'bearbeiten', 'suche', 'schuh', 'daten', 'pruefen'].includes(location.hash.split('/')[1]) || document.querySelector('dialog[open]');
   const auffrischen = () => { if (veraltet && !beiEingabe()) location.reload(); };
   sw.addEventListener('controllerchange', () => { veraltet = hatteFassung; auffrischen(); });
   window.addEventListener('hashchange', auffrischen);
-  sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') r.update().catch(() => {}); // ohne Netz bleibt die Fassung, wie sie ist
-  })).catch((e) => console.warn('Offline-Modus nicht verfügbar:', e));
+  sw.register('sw.js').then((r) => {
+    const nachsehen = () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }; // ohne Netz bleibt die Fassung, wie sie ist
+    nachsehen();
+    document.addEventListener('visibilitychange', nachsehen);
+  }).catch((e) => console.warn('Offline-Modus nicht verfügbar:', e));
 }

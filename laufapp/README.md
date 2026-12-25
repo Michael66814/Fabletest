@@ -25,6 +25,12 @@ Wochen und Monate lassen sich zur Seite wischen, bis zum ersten Lauf. Antippen z
 ein Punkt öffnet seinen Lauf, ein Schuh die Liste seiner Läufe samt „Bearbeiten“.
 Dort lässt sich ein Schuh auch ausmustern. „Alle“ zeigt aktive und ausgemusterte Schuhe getrennt. Im Hochformat wechselt man über das Menü unten.
 
+## Läufe eintragen und finden
+
+Die Zeit geht mit Doppelpunkt oder Komma (`52:30` oder `52,30`). Werte, die nach einem Tippfehler aussehen, speichert die
+App erst nach einer Rückfrage. Höhenmeter, maximaler Puls und Anstrengung (1 bis 10) sind freiwillig; stehen sie nur in der
+Notiz (`250 HM`, `Puls max. 180`), übernimmt die App die ersten beiden beim Import. Die Lupe neben „Läufe“ durchsucht die Notizen.
+
 ## Läufe importieren
 
 Unter „Daten“ nimmt die App:
@@ -40,7 +46,7 @@ Unter „Daten“ nimmt die App:
   `5 km` ist die Zeit einer 5-km-Teilstrecke in einem längeren Lauf. Unbekannte Schuhe legt die App an.
 
 Doppelte Läufe erkennt die App an Datum, Distanz und Zeit. Kommt eine Garmin-Datei zu einem
-schon notierten Lauf, ergänzt sie ihn; Schuh und Notiz bleiben.
+schon notierten Lauf, ergänzt sie ihn; Schuh, Notiz und Anstrengung bleiben.
 Eine Tabelle trägt bei schon vorhandenen Läufen nur fehlende Notizen nach (`Datum;Distanz;Notiz` genügt).
 
 ## Trainingsplan
@@ -90,6 +96,7 @@ API ist für Firmen gedacht, und inoffizielle Zugänge fallen immer wieder aus.
 Kein Build-Schritt, keine Abhängigkeiten. `node tools/serve.js` im Hauptordner starten und
 <http://localhost:8080/laufapp/> öffnen. Tests: `npm test` in diesem Ordner.
 
+Die App startet immer aus ihrem eigenen Speicher und holt eine neue Fassung im Hintergrund.
 Nach jeder Änderung meldet `npm test` die neue Kennung für `sw.js`. Ohne sie merkt eine geöffnete
 App nichts von der neuen Fassung. Neue Dateien müssen in die Liste in `sw.js`, sonst fehlen sie offline. Die Schrift Schibsted Grotesk
 steht unter der SIL Open Font License (`fonts/OFL.txt`).

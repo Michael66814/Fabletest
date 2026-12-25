@@ -55,6 +55,11 @@ ul.liste { list-style: none; margin: 0; padding: 0; }
 .tag b { display: block; font-size: 1.05rem; color: var(--text); }
 .kurznotiz { grid-column: 2 / -1; font-size: .78rem; line-height: 1.3; color: var(--leise); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .lauf .kurznotiz { margin-top: -6px; }
+.suche { margin-bottom: 12px; }
+.suche ~ div .kurznotiz { -webkit-line-clamp: none; font-size: .9rem; }
+mark { padding: 0 .12em; border-radius: 4px; background: #ffd98a; color: inherit; }
+.lupe { display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin-right: auto; color: var(--text); }
+.lupe svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; }
 .notizliste { list-style: none; margin: 16px 0 0; padding: 0; }
 .notizliste li { padding: 8px 0; border-top: 1px solid var(--linie); }
 .notizliste .kurznotiz { -webkit-line-clamp: none; font-size: .9rem; }
@@ -77,7 +82,7 @@ ul.liste { list-style: none; margin: 0; padding: 0; }
 .feld { display: block; margin-bottom: 16px; }
 .feld > span { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 5px; }
 .feld small { display: block; font-size: .85rem; font-weight: 400; margin-top: 5px; }
-input:not([type=checkbox]), select, textarea { width: 100%; min-height: 48px; padding: 11px 12px; font: inherit; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; }
+input:not([type=checkbox]), select, textarea { width: 100%; vertical-align: top; min-height: 48px; padding: 11px 12px; font: inherit; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; }
 .haken { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .haken input { width: 22px; height: 22px; accent-color: var(--akzent); }
 
@@ -117,6 +122,8 @@ td:last-child { overflow-wrap: anywhere; }
 .wisch::-webkit-scrollbar { display: none; }
 .wisch svg { display: block; }
 .saeule, .gipfel { cursor: pointer; }
+/* Android legt beim Antippen kurz ein blaues Rechteck über die Stelle. In Diagrammen stört das. */
+.wisch, .punktejahr { -webkit-tap-highlight-color: transparent; }
 .saeule .balken { fill: #a9cbc3; }
 .saeule.gewaehlt .balken { fill: #5f9d8f; }
 .saeule.jetzt .balken { fill: var(--akzent); }
@@ -206,6 +213,14 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .erinnerung { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 8px; padding: 5px 6px 5px 12px; border-radius: 12px; background: #ffe2c6; color: #5f2d05; font-size: .88em; }
 .erinnerung button { min-height: 34px; padding: 4px 12px; border: 0; border-radius: 9px; background: #fff; color: #5f2d05; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .abhaken { margin: 0 0 12px; }
+.feld .neben { display: inline; margin: 0 0 0 6px; }
+.mehr { margin: 0 0 10px; }
+.mehr .paar { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 4px; }
+fieldset.feld { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
+.feld legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: .92rem; }
+.stufen { display: grid; grid-template-columns: repeat(10, 1fr); margin: 0; }
+.stufen > * { min-height: 48px; padding: 0; border-radius: 12px; }
+@media (max-width: 560px) { .stufen { grid-template-columns: repeat(5, 1fr); } }
 .farbwahl { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
 .farbwahl legend { padding: 0; font-weight: 600; font-size: .92rem; margin-bottom: 5px; }
 .farbwahl div { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -5px; }
@@ -272,6 +287,8 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   main { max-width: 760px; margin-bottom: 16px; }
   #meldung { bottom: 16px; }
   .schuhkarten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  /* damit „Speichern“ ohne Scrollen zu sehen ist */
+  .lauf-formular .feld { margin-bottom: 10px; }
   .schuhkarten .schuh { margin: 0; }
   .karte svg { max-height: calc(100vh - 48px); }
 
@@ -292,10 +309,12 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .uebersicht h2 { font-size: 1.05em; }
   .uebersicht .kopf { align-items: baseline; margin-bottom: 8px; }
   .uebersicht .kopf > span { color: var(--leise); font-size: .88em; }
-  .b-laeufe .kopf { align-items: center; }
+  .b-laeufe .kopf { align-items: center; flex-wrap: wrap; gap: 0 5px; }
+  .b-laeufe .kopf h1 { flex: none; }
   .textknopf { padding: 8px 0; color: var(--akzent); font-weight: 700; font-size: .95em; text-decoration: none; white-space: nowrap; }
-  .b-laeufe .kopf .textknopf:nth-child(3) { padding-inline: 8px; color: var(--text); font-weight: 600; }
-  .kopf .textknopf:nth-child(2):not(:last-child) { margin-left: auto; padding-inline: 8px; color: var(--text); font-weight: 600; }
+  .textknopf.still { padding-inline: 8px; color: var(--text); font-weight: 600; }
+  .kopf h1 + .still { margin-left: auto; }
+  .b-laeufe .lupe { margin-block: -4px; }
   .uebersicht .knopf.klein { font-size: .95em; }
 
   .zahlen { display: flex; justify-content: space-between; gap: 10px; font-size: .88em; line-height: 1.3; color: var(--leise); white-space: nowrap; }
@@ -384,6 +403,8 @@ dialog h2 { margin: 0 0 12px; font-size: 1.25rem; }
   .uebersicht .wtag { display: none; }
   .uebersicht .kurzlauf { grid-template-columns: 1.2em 3.1em 1fr auto 4em 3.6em; }
   .uebersicht .knopf.klein { padding: 5px 10px; }
+  .uebersicht .still { padding-inline: 4px; }
+  .b-laeufe .lupe { width: 30px; }
   .b-laeufe .wisch { margin-inline: -1em; }
   .huegelplatz .dkopf { left: calc((100% - 48px) * 1.2 / 3.3 + 40px); }
   .planseite { grid-template-columns: minmax(0, 1.2fr) minmax(0, 2.1fr); }
