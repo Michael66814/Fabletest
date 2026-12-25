@@ -7,7 +7,9 @@ body { margin: 0; color: var(--text); font: 16px/1.45 Schibsted, system-ui, Robo
 body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--szene) 50% 100% / cover no-repeat; }
 @media (orientation: portrait) { body::before { background-position-x: 57%; } } /* sonst schneidet der Rand den Mond ab */
 main { max-width: 620px; margin: calc(10px + env(safe-area-inset-top)) auto calc(84px + env(safe-area-inset-bottom)); width: calc(100% - 20px); padding: 18px 16px; border-radius: 18px; background: var(--blatt); }
-html:has(.wischbar) { overflow-x: hidden; } /* beim Wischen im Hochformat ragt die Seite über den Rand */
+/* Beim Wischen im Hochformat ragt die Seite über den Rand. Ohne Abschneiden im body hält Android den Schirm dann für breiter und die Leiste unten verschwindet kurz. */
+html:has(.wischbar) { overflow-x: hidden; }
+body:has(> .wischbar) { overflow-x: clip; }
 /* Solange noch nichts geladen ist: Logo in der Mitte, passend zum Startbild von Android */
 main:empty { position: fixed; inset: 0; width: 160px; height: 160px; margin: auto; padding: 0; background: url(../icons/icon.svg) 50% / contain no-repeat; }
 main:empty ~ #menue { visibility: hidden; }
